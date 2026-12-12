@@ -1,0 +1,6 @@
+build/
+result/
+test_data/
+tests/
+*.ps1
+*.cmd
