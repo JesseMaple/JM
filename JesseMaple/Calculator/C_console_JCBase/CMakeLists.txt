@@ -27,3 +27,8 @@ add_executable(Calculator main.c
 
 # 静态链接：jcbase 会把头文件目录和 JCBASE_STATIC 宏一并传给 Calculator
 target_link_libraries(Calculator PRIVATE jcbase)
+
+# 解析器用到 pow / hypot / atan2 等数学函数，非 MSVC 需要链接 libm
+if(NOT MSVC)
+    target_link_libraries(Calculator PRIVATE m)
+endif()
