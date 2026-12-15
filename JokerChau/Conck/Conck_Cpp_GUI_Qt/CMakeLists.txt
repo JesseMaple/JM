@@ -136,6 +136,8 @@ add_executable(Conck_Cpp_GUI_Qt
         
         
          "Conck_Cpp_GUI_Qt/ContactInfoController.cpp" "Conck_Cpp_GUI_Qt/ContactInfoController.h"
+        Conck_Cpp_GUI_Qt/NoRectException.cpp
+        Conck_Cpp_GUI_Qt/NoRectException.h)
 
 target_link_libraries(Conck_Cpp_GUI_Qt PRIVATE
     Qt6::Core
