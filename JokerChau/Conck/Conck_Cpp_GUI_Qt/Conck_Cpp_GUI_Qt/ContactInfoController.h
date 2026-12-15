@@ -1,19 +1,24 @@
 #ifndef CONTACTINFOCONTROLLER_H
 #define CONTACTINFOCONTROLLER_H
 
-#include <QGroupBox.h>
+#include <QDialog>
 #include <QRect>
 #include <QLayout>
 
-class ContactInfoController : public QGroupBox {
-	Q_OBJECT
-public:
-	ContactInfoController(
-		QWidget* parent = nullptr, QRect* rect = nullptr,
-		const char* title = nullptr);
+class ContactInfoController : public QDialog
+    {
+            Q_OBJECT
 
-private:
-	QRect rect;
-};
+        public:
+            ContactInfoController
+            (
+                QRect        rect ,
+                QWidget *    parent = nullptr ,
+                const char * title  = nullptr
+                );
+
+        private:
+            QRect rect;
+    };
 
 #endif
