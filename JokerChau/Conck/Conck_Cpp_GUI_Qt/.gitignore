@@ -1,2 +1,7 @@
 .idea/
 cmake-build-debug/
+
+# 机器本地的 CMake 配置，每台电脑的 Qt 路径不同，不要共享
+CMakeUserPresets.json
+.vs/
+out/
