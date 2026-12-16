@@ -24,3 +24,9 @@ ContactInfoController::ContactInfoController
             setWindowTitle ( title );
         setWindowFlags ( Qt::Window );
     }
+
+QRect
+    ContactInfoController::getRect ( )
+    {
+        return this -> rect;
+    }

@@ -17,6 +17,9 @@ class ContactInfoController : public QDialog
                 const char * title  = nullptr
                 );
 
+            QRect
+                getRect ( );
+
         private:
             QRect rect;
     };

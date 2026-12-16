@@ -13,7 +13,8 @@
 #include <QLineEdit>
 #include <QPushButton>
 #include <QScrollArea>
-#include "ContactInfoController.h"
+#include "CICer.h"
+#include <QComboBox>
 
 MainWindow::MainWindow ( QWidget * parent )
     :
@@ -187,8 +188,9 @@ void
 void
     MainWindow::addContact ( )
     {
-        auto * cic = new ContactInfoController ( QRect ( 0 , 0 , 400 , 600 ) , this , "添加联系人" );
-        cic->exec();
+        auto * cicer = new CICer ( this , "添加联系人" );
+        cicer -> exec ( );
+        // render display area
     }
 
 void
