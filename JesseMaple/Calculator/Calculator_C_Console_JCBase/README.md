@@ -64,8 +64,11 @@ Expression > 2 ^ 3 ^ 2
 = 512
 Expression > (-2) & 2
 = 1.41421i
+= -1.41421i
 Expression > (-8) & 3
+= 1+1.73205i
 = -2
+= 1-1.73205i
 Expression > return
 Calculator > exit
 ```
@@ -107,7 +110,7 @@ factor := 数字 | '(' expr ')'
 | `//` | 整数除法，向零截断；只接受实数（虚部为 0） |
 | `%` | 取模，符号随被除数（与 C 一致）；只接受实数 |
 | `^` | 幂，右结合 |
-| `&` | 开方：`a & n` = `a^(1/n)`，左为被开方数，右为次数，右结合 |
+| `&` | 开方：`a & n` = `a^(1/n)`，左为被开方数，右为次数，右结合；整数次数返回全部 `|n|` 个根 |
 
 结果是复数时按以下格式输出：
 
@@ -117,6 +120,15 @@ factor := 数字 | '(' expr ')'
 
 打印时会清掉 `1e-12` 量级的数值误差，所以 `(-2)&2` 显示为 `1.41421i`，不会带一个 `8.6e-17` 的实部。
 
+### 多值结果与错误
+
+- `&` 的整数次数会展开成 `|n|` 个根，按 `k = 0..|n|-1`、角度 `(θ + 2kπ)/n` 排列，θ 取主值 `(-π, π]`；
+- 多个多值参与运算时按**左外右内**做笛卡尔展开，结果**不去重**（例如 `(4&2)*(4&2)` 输出 4 个结果：`4, -4, -4, 4`）；
+- 每条分支出错时只记录一条错误并停止该分支，其余分支继续。比如 `(1&4)+(0&0)` 输出 4 条 `invalid`，而 `(1&0)+2` 只输出 1 条 `hasAny`；
+- 数值与错误按出现顺序输出，语法错误只产生一条错误（如空表达式、缺少右括号）。
+
+根的数量超过 10000 时报错 `次数太大`。非整数次数（如 `2 & 2.5`）只返回主值，不展开。
+
 ### 特殊值与错误
 
 | 情况 | 结果 |
@@ -125,9 +137,10 @@ factor := 数字 | '(' expr ')'
 | `8 & 0` | 报错 `invalid` |
 | `1 & 0` | 报错 `hasAny` |
 | `a & 0`（a ≠ 1） | 报错 `invalid` |
-| 负数偶次根，如 `(-2)&2` | 返回复数 `i√2` |
-| 负数奇次根，如 `(-8)&3` | 返回实数 `-2` |
-| `a & -n` | 支持，结果等于 `1 / (a & n)` |
+| `0 & n`（n > 0） | 返回一个 `0` |
+| 负数开方，如 `(-2)&2` | 返回全部根 `1.41421i`、`-1.41421i` |
+| 负数奇次根，如 `(-8)&3` | 返回全部 3 个根：`1+1.73205i`、`-2`、`1-1.73205i` |
+| `a & -n` | 支持，返回 `|n|` 个根 |
 | 结果溢出成 `inf` | 报错 `结果溢出` |
 | 数字字面量溢出（如 `1e999`） | 报错 `数字太大` |
 | 除数为 0（`/`、`//`、`%`） | 报错 |
@@ -144,13 +157,35 @@ factor := 数字 | '(' expr ')'
 ```
 Calculator/
 ├── main.c            命令循环与结果输出
-├── parser.h          解析器接口与 CalcNumber 类型
-├── parser.c          递归下降解析与复数运算
+├── parser.h          解析器接口，CalcNumber / ParseEntry / ParseResult
+├── parser.c          递归下降解析、复数运算与多值展开
 ├── CMakeLists.txt    构建配置（静态链接 JCBase）
 └── lib/JCBase/       JCBase 子项目
 ```
 
 解析器内部用 `jccstr_viewBuffer` 取一次指针，再用 `char*` 扫描；字符串的生命周期由 `crazyString` 管理。
+
+## 解析器接口
+
+```c
+typedef struct { double re; double im; } CalcNumber;
+
+typedef struct {
+    bool        isError;
+    CalcNumber  value;    /* isError == false 时有效 */
+    const char* error;    /* isError == true 时有效 */
+} ParseEntry;
+
+typedef struct {
+    ParseEntry* entries;
+    size_t      count;
+} ParseResult;
+
+ParseResult parse_expression(jc_czyString text);
+void parse_result_free(ParseResult* result);
+```
+
+调用方按 `entries` 数组顺序遍历；数值与错误混排，错误文本是静态字符串，不需要释放。用完调用 `parse_result_free`。
 
 ## 许可证
 

@@ -121,16 +121,19 @@ int
                                         break;
                                     }
 
-                                CalcNumber result = { 0.0 , 0.0 };
-                                const char * error  = nullptr;
-                                if ( parse_expression ( expression , & result , & error ) == 0 )
+                                ParseResult result = parse_expression ( expression );
+                                for ( size_t i = 0 ; i < result.count ; ++ i )
                                     {
-                                        print_number ( result );
+                                        if ( result.entries[i].isError )
+                                            {
+                                                printf ( "Error: %s\n" , result.entries[i].error );
+                                            }
+                                        else
+                                            {
+                                                print_number ( result.entries[i].value );
+                                            }
                                     }
-                                else
-                                    {
-                                        printf ( "Error: %s\n" , error );
-                                    }
+                                parse_result_free ( & result );
 
                                 jccstr_delete ( expression );
                             }
