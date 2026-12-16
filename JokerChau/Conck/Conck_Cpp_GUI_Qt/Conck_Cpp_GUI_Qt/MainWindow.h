@@ -22,6 +22,9 @@ public:
 	explicit
 		MainWindow(QWidget* parent = nullptr);
 
+		static QRect
+		computeRectNeeded(int w, int h, int divisor);
+
 	static void
 		setRectNeeded(int w, int h, int divisor = 2, QWidget* widget = nullptr);
 

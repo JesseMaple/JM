@@ -39,39 +39,9 @@ MainWindow::MainWindow ( QWidget * parent )
         centralWidget -> show ( );
     }
 
-void
-    MainWindow::setRectNeeded ( )
+QRect
+    MainWindow::computeRectNeeded ( int w , int h , int divisor )
     {
-        auto * screen  = QGuiApplication::primaryScreen ( );
-        rectNoTaskbar  = screen -> availableGeometry ( );
-        auto usedWidth = std::min < int >
-            (
-             rectNoTaskbar . width ( ) ,
-             std::max < int >
-             (
-              rectNoTaskbar . width ( ) / 2 ,
-              800
-             )
-            );
-        auto usedHeight = std::min < int >
-            (
-             rectNoTaskbar . height ( ) ,
-             std::max < int >
-             (
-              rectNoTaskbar . height ( ) / 2 ,
-              600
-             )
-            );
-        auto usedX = rectNoTaskbar . x ( ) + ( rectNoTaskbar . width ( ) - usedWidth ) / 2;
-        auto usedY = rectNoTaskbar . y ( ) + ( rectNoTaskbar . height ( ) - usedHeight ) / 2;
-        usedRect   = QRect ( usedX , usedY , usedWidth , usedHeight );
-    }
-
-void
-    MainWindow::setRectNeeded ( const int w , const int h , const int divisor , QWidget * widget )
-    {
-        if ( ! widget )
-            return;
         auto usedWidth = std::min < int >
             (
              rectNoTaskbar . width ( ) ,
@@ -92,7 +62,23 @@ void
             );
         auto usedX = rectNoTaskbar . x ( ) + ( rectNoTaskbar . width ( ) - usedWidth ) / 2;
         auto usedY = rectNoTaskbar . y ( ) + ( rectNoTaskbar . height ( ) - usedHeight ) / 2;
-        widget -> setGeometry ( usedX , usedY , usedWidth , usedHeight );
+        return { usedX , usedY , usedWidth , usedHeight };
+    }
+
+void
+    MainWindow::setRectNeeded ( )
+    {
+        auto * screen = QGuiApplication::primaryScreen ( );
+        rectNoTaskbar = screen -> availableGeometry ( );
+        usedRect      = computeRectNeeded ( 800 , 600 , 2 );
+    }
+
+void
+    MainWindow::setRectNeeded ( const int w , const int h , const int divisor , QWidget * widget )
+    {
+        if ( ! widget )
+            return;
+        widget -> setGeometry ( computeRectNeeded ( w , h , divisor ) );
     }
 
 void
