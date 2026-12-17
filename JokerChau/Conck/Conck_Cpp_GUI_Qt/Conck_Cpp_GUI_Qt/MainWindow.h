@@ -13,66 +13,68 @@
 #include <QGraphicsDropShadowEffect>
 #include <QFont>
 
-class MainWindow : public QMainWindow {
-	Q_OBJECT
+class MainWindow : public QMainWindow
+    {
+            Q_OBJECT
 
-public:
-	inline static QRect rectNoTaskbar;
+        public:
+            inline static QRect rectNoTaskbar;
 
-	explicit
-		MainWindow(QWidget* parent = nullptr);
+            explicit
+                MainWindow ( QWidget * parent = nullptr );
 
-		static QRect
-		computeRectNeeded(int w, int h, int divisor);
+            static QRect
+                computeRectNeeded ( int w , int h , int divisor );
 
-	static void
-		setRectNeeded(int w, int h, int divisor = 2, QWidget* widget = nullptr);
+            static void
+                setRectNeeded ( int w , int h , int divisor = 2 , QWidget * widget = nullptr );
 
-private:
-	QRect usedRect;
+            using ShadowMaker = decltype([]
+                {
+                    auto * fx = new QGraphicsDropShadowEffect;
+                    fx -> setBlurRadius ( 24 );
+                    fx -> setOffset ( 0 , 4 );
+                    fx -> setColor ( QColor ( 0 , 0 , 0 , 70 ) );
+                    return fx;
+                }); // ShadowMaker 就是这个 lambda 表达式的类型
 
-	QWidget* centralWidget;
-	QGridLayout* contactGrid;
+        private:
+            QRect usedRect;
 
-	const char* skyCard = R"(
+            QWidget *     centralWidget;
+            QGridLayout * contactGrid;
+
+            const char * skyCard = R"(
     border: 1px solid #56F7F0;
     border-radius: 10px;
     background: #ffffff;
     padding: 1px 10px;
     )";
 
-	using ShadowMaker = decltype([] {
-		auto* fx = new QGraphicsDropShadowEffect;
-		fx->setBlurRadius(24);
-		fx->setOffset(0, 4);
-		fx->setColor(QColor(0, 0, 0, 70));
-		return fx;
-		}); // ShadowMaker 就是这个 lambda 表达式的类型
+            void
+                setRectNeeded ( );
 
-	void
-		setRectNeeded();
+            void
+                setTopArea ( QBoxLayout * layout , int stretchFactor );
 
-	void
-		setTopArea(QBoxLayout* layout, int stretchFactor);
+            void
+                setMidArea ( QBoxLayout * layout , int stretchFactor );
 
-	void
-		setMidArea(QBoxLayout* layout, int stretchFactor);
+            void
+                setBottomArea ( QBoxLayout * layout , int stretchFactor );
 
-	void
-		setBottomArea(QBoxLayout* layout, int stretchFactor);
+            void
+                refreshContactsDisplayArea ( const QString & info );
 
-	void
-		refreshContactsDisplayArea(const QString& info);
+            void
+                addContact ( );
 
-	void
-		addContact();
+            void
+                deleteContact ( );
 
-	void
-		deleteContact();
-
-	void
-		updateContact();
-};
+            void
+                updateContact ( );
+    };
 
 
 #endif //CONCK_CPP_GUI_QT_MAINWINDOW_H
