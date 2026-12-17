@@ -6,8 +6,9 @@
 #include <QGroupBox>
 #include <QVBoxLayout>
 #include <QHBoxLayout>
-#include <QScrollArea>
 #include <QWidget>
+#include <QEvent>
+#include <QTimer>
 #include <QLineEdit>
 #include <QComboBox>
 #include <QPushButton>
@@ -17,6 +18,7 @@
 #include <QStringList>
 #include <utility>
 #include <QLayoutItem>
+#include "MainWindow.h"
 
 // 展示区：滚动区 + 内部容器 + 垂直布局，与 Python 版结构一致
 static std::pair < QScrollArea * , QVBoxLayout * >
@@ -25,6 +27,7 @@ static std::pair < QScrollArea * , QVBoxLayout * >
         auto * area = new QScrollArea;
         area -> setWidgetResizable ( true );
         area -> setFixedHeight ( 80 );
+        area -> setFocusPolicy ( Qt::NoFocus );
 
         auto * container = new QWidget;
         auto * layout    = new QVBoxLayout ( container );
@@ -191,22 +194,33 @@ QStringList
         return emails_;
     }
 
+QStringList
+    CICer::groupTexts ( ) const
+    {
+        return groups_;
+    }
+
 CICer::CICer ( QWidget * parent , const char * title )
     :
     ContactInfoController ( QRect ( 0 , 0 , 400 , 600 ) , parent , title )
     {
+        MainWindow::ShadowMaker shadowMaker;
+
         auto * nameBox    = new QGroupBox;
         auto * genderBox  = new QGroupBox;
         auto * numberBox  = new QGroupBox;
         auto * addressBox = new QGroupBox;
         auto * emailBox   = new QGroupBox;
+        auto * groupBox   = new QGroupBox;
 
-        auto * mainLayout  = new QVBoxLayout;
+        auto * content     = new QWidget;
+        auto * mainLayout  = new QVBoxLayout ( content );
         auto * nameArea    = new QVBoxLayout;
         auto * genderArea  = new QVBoxLayout;
         auto * numberArea  = new QVBoxLayout;
         auto * addressArea = new QVBoxLayout;
         auto * emailArea   = new QVBoxLayout;
+        auto * groupArea   = new QVBoxLayout;
         auto * ensureArea  = new QHBoxLayout;
 
         nameEdit    = new QLineEdit;
@@ -214,47 +228,64 @@ CICer::CICer ( QWidget * parent , const char * title )
         numberEdit  = new QLineEdit;
         addressEdit = new QLineEdit;
         emailEdit   = new QLineEdit;
+        groupEdit   = new QLineEdit;
 
         auto * genderChooser  = new QComboBox;
         auto * numberEnsurer  = new QPushButton;
         auto * addressEnsurer = new QPushButton;
         auto * emailEnsurer   = new QPushButton;
+        auto * groupEnsurer   = new QPushButton;
 
         auto [ numberDisplayer , numberLayout ]   = makeDisplayArea ( );
         auto [ addressDisplayer , addressLayout ] = makeDisplayArea ( );
         auto [ emailDisplayer , emailLayout ]     = makeDisplayArea ( );
+        auto [ groupDisplayer , groupLayout ]     = makeDisplayArea ( );
         numberDisplayLayout                       = numberLayout;
         addressDisplayLayout                      = addressLayout;
         emailDisplayLayout                        = emailLayout;
+        groupDisplayLayout                        = groupLayout;
 
         auto * ensureButton = new QPushButton;
         auto * cancelButton = new QPushButton;
 
-        this -> setLayout ( mainLayout );
+        scrollArea = new QScrollArea;
+        scrollArea -> setWidgetResizable ( true );
+        scrollArea -> setWidget ( content );
+        scrollArea -> setFocusPolicy ( Qt::NoFocus );
+        auto * dialogLayout = new QVBoxLayout ( this );
+        dialogLayout -> addWidget ( scrollArea );
+
         mainLayout -> addWidget ( nameBox );
         mainLayout -> addWidget ( genderBox );
         mainLayout -> addWidget ( numberBox );
         mainLayout -> addWidget ( addressBox );
         mainLayout -> addWidget ( emailBox );
+        mainLayout -> addWidget ( groupBox );
         nameBox -> setTitle ( tr ( "姓名" ) );
         genderBox -> setTitle ( tr ( "性别" ) );
         numberBox -> setTitle ( tr ( "电话号码" ) );
         addressBox -> setTitle ( tr ( "地址" ) );
         emailBox -> setTitle ( tr ( "邮箱地址" ) );
+        groupBox -> setTitle ( tr ( "分组" ) );
         nameBox -> setLayout ( nameArea );
         genderBox -> setLayout ( genderArea );
         numberBox -> setLayout ( numberArea );
         addressBox -> setLayout ( addressArea );
         emailBox -> setLayout ( emailArea );
-        mainLayout -> addLayout ( ensureArea );
+        groupBox -> setLayout ( groupArea );
+        mainLayout -> addStretch ( 1 );
+        dialogLayout -> addLayout ( ensureArea );
 
         nameArea -> addWidget ( nameEdit );
+        nameEdit -> setPlaceholderText ( tr ( "请输入姓名" ) );
 
         auto * genderDiv1 = new QHBoxLayout;
         genderArea -> addLayout ( genderDiv1 );
         genderDiv1 -> addWidget ( genderEdit );
         genderDiv1 -> addWidget ( genderChooser );
         genderEdit -> setText ( tr ( "男" ) );
+        genderEdit -> setReadOnly ( true );
+        genderEdit -> setFocusPolicy ( Qt::NoFocus );
         genderChooser -> addItems ( { tr ( "男" ) , tr ( "女" ) } );
         connect
             (
@@ -271,6 +302,8 @@ CICer::CICer ( QWidget * parent , const char * title )
         numberArea -> addLayout ( numberDiv1 );
         numberDiv1 -> addWidget ( numberEdit );
         numberDiv1 -> addWidget ( numberEnsurer );
+        numberEdit -> setPlaceholderText ( tr ( "请输入电话号码……" ) );
+        numberEnsurer -> setText ( tr ( "确认" ) );
         numberArea -> addWidget ( numberDisplayer );
         connect
             (
@@ -297,6 +330,8 @@ CICer::CICer ( QWidget * parent , const char * title )
         addressArea -> addLayout ( addressDiv1 );
         addressDiv1 -> addWidget ( addressEdit );
         addressDiv1 -> addWidget ( addressEnsurer );
+        addressEdit -> setPlaceholderText ( tr ( "请输入地址……" ) );
+        addressEnsurer -> setText ( tr ( "确认" ) );
         addressArea -> addWidget ( addressDisplayer );
         connect
             (
@@ -323,6 +358,8 @@ CICer::CICer ( QWidget * parent , const char * title )
         emailArea -> addLayout ( emailDiv1 );
         emailDiv1 -> addWidget ( emailEdit );
         emailDiv1 -> addWidget ( emailEnsurer );
+        emailEdit -> setPlaceholderText ( tr ( "请输入邮箱……" ) );
+        emailEnsurer -> setText ( tr ( "确认" ) );
         emailArea -> addWidget ( emailDisplayer );
         connect
             (
@@ -345,6 +382,101 @@ CICer::CICer ( QWidget * parent , const char * title )
                  }
             );
 
+        auto * groupDiv1 = new QHBoxLayout;
+        groupArea -> addLayout ( groupDiv1 );
+        groupDiv1 -> addWidget ( groupEdit );
+        groupDiv1 -> addWidget ( groupEnsurer );
+        auto * groupDiv2 = new QHBoxLayout;
+        groupArea -> addLayout ( groupDiv2 );
+        auto * familyBtn = new QPushButton;
+        familyBtn -> setText ( tr ( "家人" ) );
+        auto * friendBtn = new QPushButton;
+        friendBtn -> setText ( tr ( "朋友" ) );
+        auto * teacherBtn = new QPushButton;
+        teacherBtn -> setText ( tr ( "老师" ) );
+        auto * colleagueBtn = new QPushButton;
+        colleagueBtn -> setText ( tr ( "同事" ) );
+        auto * supervisorBtn = new QPushButton;
+        supervisorBtn -> setText ( tr ( "上司" ) );
+        groupDiv2 -> addWidget ( familyBtn );
+        groupDiv2 -> addWidget ( friendBtn );
+        groupDiv2 -> addWidget ( teacherBtn );
+        groupDiv2 -> addWidget ( colleagueBtn );
+        groupDiv2 -> addWidget ( supervisorBtn );
+        groupEdit -> setPlaceholderText ( tr ( "请输入分组……" ) );
+        groupEnsurer -> setText ( tr ( "确认" ) );
+        groupArea -> addWidget ( groupDisplayer );
+        connect
+            (
+             familyBtn ,
+             & QPushButton::clicked ,
+             this ,
+             [this]
+                 {
+                     groupEdit -> setText ( tr ( "家人" ) );
+                 }
+            );
+        connect
+            (
+             friendBtn ,
+             & QPushButton::clicked ,
+             this ,
+             [this]
+                 {
+                     groupEdit -> setText ( tr ( "朋友" ) );
+                 }
+            );
+        connect
+            (
+             teacherBtn ,
+             & QPushButton::clicked ,
+             this ,
+             [this]
+                 {
+                     groupEdit -> setText ( tr ( "老师" ) );
+                 }
+            );
+        connect
+            (
+             colleagueBtn ,
+             & QPushButton::clicked ,
+             this ,
+             [this]
+                 {
+                     groupEdit -> setText ( tr ( "同事" ) );
+                 }
+            );
+        connect
+            (
+             supervisorBtn ,
+             & QPushButton::clicked ,
+             this ,
+             [this]
+                 {
+                     groupEdit -> setText ( tr ( "上司" ) );
+                 }
+            );
+        connect
+            (
+             groupEdit ,
+             & QLineEdit::returnPressed ,
+             this ,
+             [this]
+                 {
+                     addTip ( groupEdit , groupDisplayLayout );
+                 }
+            );
+        connect
+            (
+             groupEnsurer ,
+             & QPushButton::clicked ,
+             this ,
+             [this]
+                 {
+                     addTip ( groupEdit , groupDisplayLayout );
+                 }
+            );
+
         ensureArea -> addWidget ( ensureButton );
         ensureArea -> addWidget ( cancelButton );
         ensureButton -> setText ( tr ( "确定" ) );
@@ -357,4 +489,108 @@ CICer::CICer ( QWidget * parent , const char * title )
              & CICer::ensure
             );
         connect ( cancelButton , & QPushButton::clicked , this , & QDialog::reject );
+
+        for ( auto * b : {
+                  numberEnsurer ,
+                  addressEnsurer ,
+                  emailEnsurer ,
+                  groupEnsurer ,
+                  familyBtn ,
+                  friendBtn ,
+                  teacherBtn ,
+                  colleagueBtn ,
+                  supervisorBtn ,
+                  ensureButton ,
+                  cancelButton ,
+              } )
+            {
+                b -> setAutoDefault ( false );
+                b -> setDefault ( false );
+            }
+
+        nameEdit -> setGraphicsEffect ( shadowMaker ( ) );
+        nameEdit -> setStyleSheet ( CICerStyle );
+        genderEdit -> setGraphicsEffect ( shadowMaker ( ) );
+        genderEdit -> setStyleSheet ( CICerStyle );
+        genderChooser -> setGraphicsEffect ( shadowMaker ( ) );
+        genderChooser -> setStyleSheet ( CICerStyle );
+        numberEdit -> setGraphicsEffect ( shadowMaker ( ) );
+        numberEdit -> setStyleSheet ( CICerStyle );
+        numberEnsurer -> setGraphicsEffect ( shadowMaker ( ) );
+        numberEnsurer -> setStyleSheet ( CICerStyle );
+        auto * tempNumberContainer = numberDisplayer -> findChild < QWidget * > ( );
+        tempNumberContainer -> setStyleSheet ( CICerStyle );
+        tempNumberContainer -> setGraphicsEffect ( shadowMaker ( ) );
+        addressEdit -> setGraphicsEffect ( shadowMaker ( ) );
+        addressEdit -> setStyleSheet ( CICerStyle );
+        addressEnsurer -> setGraphicsEffect ( shadowMaker ( ) );
+        addressEnsurer -> setStyleSheet ( CICerStyle );
+        auto * tempAddressContainer = addressDisplayer -> findChild < QWidget * > ( );
+        tempAddressContainer -> setStyleSheet ( CICerStyle );
+        tempAddressContainer -> setGraphicsEffect ( shadowMaker ( ) );
+        emailEdit -> setGraphicsEffect ( shadowMaker ( ) );
+        emailEdit -> setStyleSheet ( CICerStyle );
+        emailEnsurer -> setGraphicsEffect ( shadowMaker ( ) );
+        emailEnsurer -> setStyleSheet ( CICerStyle );
+        auto * tempEmailContainer = emailDisplayer -> findChild < QWidget * > ( );
+        tempEmailContainer -> setStyleSheet ( CICerStyle );
+        tempEmailContainer -> setGraphicsEffect ( shadowMaker ( ) );
+        groupEdit -> setGraphicsEffect ( shadowMaker ( ) );
+        groupEdit -> setStyleSheet ( CICerStyle );
+        groupEnsurer -> setGraphicsEffect ( shadowMaker ( ) );
+        groupEnsurer -> setStyleSheet ( CICerStyle );
+        auto * tempGroupContainer = groupDisplayer -> findChild < QWidget * > ( );
+        tempGroupContainer -> setStyleSheet ( CICerStyle );
+        tempGroupContainer -> setGraphicsEffect ( shadowMaker ( ) );
+
+        setTabOrder ( nameEdit , genderChooser );
+        setTabOrder ( genderChooser , numberEdit );
+        setTabOrder ( numberEdit , numberEnsurer );
+        setTabOrder ( numberEnsurer , addressEdit );
+        setTabOrder ( addressEdit , addressEnsurer );
+        setTabOrder ( addressEnsurer , emailEdit );
+        setTabOrder ( emailEdit , emailEnsurer );
+        setTabOrder ( emailEnsurer , groupEdit );
+        setTabOrder ( groupEdit , groupEnsurer );
+        setTabOrder ( groupEnsurer , familyBtn );
+        setTabOrder ( familyBtn , friendBtn );
+        setTabOrder ( friendBtn , teacherBtn );
+        setTabOrder ( teacherBtn , colleagueBtn );
+        setTabOrder ( colleagueBtn , supervisorBtn );
+        setTabOrder ( supervisorBtn , ensureButton );
+        setTabOrder ( ensureButton , cancelButton );
+        setTabOrder ( cancelButton , nameEdit );
+        nameEdit -> installEventFilter ( this );
+        nameEdit -> setFocus ( );
+    }
+
+// CICer.cpp
+void
+    CICer::showEvent ( QShowEvent * event )
+    {
+        QDialog::showEvent ( event );   // 先让基类做它该做的
+        nameEdit -> setFocus ( );
+        scrollArea -> ensureWidgetVisible ( nameEdit );
+    }
+
+bool
+    CICer::eventFilter ( QObject * watched , QEvent * event )
+    {
+        if ( watched == nameEdit && event -> type ( ) == QEvent::FocusIn )
+            {
+                // 等焦点切换完成、布局稳定后再滚动到可见位置
+                QTimer::singleShot
+                    (
+                     0 ,
+                     this ,
+                     [this]
+                         {
+                             if ( scrollArea != nullptr )
+                                 {
+                                     scrollArea -> ensureWidgetVisible ( nameEdit , 0 , 20 );
+                                 }
+                         }
+                    );
+            }
+        return QDialog::eventFilter ( watched , event );
     }
