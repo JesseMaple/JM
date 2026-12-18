@@ -123,6 +123,7 @@ set(CMAKE_AUTORCC ON)
 #    —— 前提是 QT_KIT 指向共享库版本的 Qt；静态 Qt kit 会走静态链接。
 # ----------------------------------------------------------------------------
 find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets)
+find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets Sql)
 qt_standard_project_setup()               # Qt 6.3+：统一设置 AUTOMOC / AUTOUIC 等
 
 # ----------------------------------------------------------------------------
@@ -143,6 +144,7 @@ target_link_libraries(Conck_Cpp_GUI_Qt PRIVATE
     Qt6::Core
     Qt6::Gui
     Qt6::Widgets          # 只写 Qt6::Widgets 也行，它已经隐含 Core 和 Gui
+    Qt6::Sql
 )
 
 # 想做纯窗口程序（不弹控制台）时把下面这行打开。
