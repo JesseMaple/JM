@@ -13,6 +13,10 @@
 #include <QGraphicsDropShadowEffect>
 #include <QFont>
 
+class ContactDisplayCard;
+class QScrollArea;
+class QResizeEvent;
+
 class MainWindow : public QMainWindow
     {
             Q_OBJECT
@@ -38,17 +42,32 @@ class MainWindow : public QMainWindow
                     return fx;
                 }); // ShadowMaker 就是这个 lambda 表达式的类型
 
+        protected:
+            void
+                resizeEvent ( QResizeEvent * event ) override;
+
         private:
             QRect usedRect;
 
-            QWidget *     centralWidget;
-            QGridLayout * contactGrid;
+            QWidget *            centralWidget;
+            QGridLayout *        contactGrid;
+            QScrollArea *        contactScroll = nullptr;
+            ContactDisplayCard * selectedCard = nullptr;
 
             const char * skyCard = R"(
     border: 1px solid #56F7F0;
     border-radius: 10px;
     background: #ffffff;
     padding: 1px 10px;
+    )";
+
+            const char * orangeCard = R"(
+    QWidget#contactDisplayCard {
+        border: 1px solid #FF9800;
+        border-radius: 10px;
+        background: #FFF4E5;
+        padding: 1px 10px;
+    }
     )";
 
             void
@@ -64,7 +83,13 @@ class MainWindow : public QMainWindow
                 setBottomArea ( QBoxLayout * layout , int stretchFactor );
 
             void
-                refreshContactsDisplayArea ( const QString & info );
+                refreshContactsDisplayArea ( const QString & info = "" );
+
+            void
+                updateCardSizes ( );
+
+            void
+                onContactCardClicked ( ContactDisplayCard * card );
 
             void
                 addContact ( );

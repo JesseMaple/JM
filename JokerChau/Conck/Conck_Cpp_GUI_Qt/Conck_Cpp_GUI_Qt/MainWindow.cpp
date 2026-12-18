@@ -15,6 +15,13 @@
 #include <QScrollArea>
 #include "CICer.h"
 #include <QComboBox>
+#include "Contact.h"
+#include <QList>
+#include "ContactEventHandler.h"
+#include "ContactDisplayCard.h"
+#include <QMessageBox>
+#include <QResizeEvent>
+#include <QTimer>
 
 MainWindow::MainWindow ( QWidget * parent )
     :
@@ -36,7 +43,7 @@ MainWindow::MainWindow ( QWidget * parent )
         centralLayout -> addStretch ( 5 );
         setBottomArea ( centralLayout , 2 );
         centralLayout -> addStretch ( 5 );
-
+        refreshContactsDisplayArea ( );
         centralWidget -> show ( );
     }
 
@@ -116,6 +123,7 @@ void
              this ,
              [this, inputEdit]
                  {
+                     inputEdit -> clear ( );
                      refreshContactsDisplayArea ( inputEdit -> text ( ) );
                  }
             );
@@ -124,9 +132,10 @@ void
              refreshButton ,
              & QPushButton::clicked ,
              this ,
-             [this]
+             [this, inputEdit]
                  {
-                     refreshContactsDisplayArea ( "" );
+                     inputEdit -> clear ( );
+                     refreshContactsDisplayArea ( );
                  }
             );
     }
@@ -140,11 +149,14 @@ void
 
         auto * content = new QWidget;
         auto * grid    = new QGridLayout ( content );
+        grid -> setSizeConstraint ( QLayout::SetMinimumSize );
+        grid -> setAlignment ( Qt::AlignTop | Qt::AlignLeft );
 
         scroll -> setWidget ( content );
         layout -> addWidget ( scroll , stretchFactor );
 
-        contactGrid = grid;
+        contactGrid   = grid;
+        contactScroll = scroll;
     }
 
 void
@@ -183,18 +195,184 @@ void
     }
 
 void
-    MainWindow::refreshContactsDisplayArea ( const QString & info ) { }
+    MainWindow::refreshContactsDisplayArea ( const QString & info )
+    {
+        QString             filepath = "contact.db";
+        ContactEventHandler ceh ( filepath );
+        QList < Contact >   contacts = ceh . loadContacts ( info );
+        selectedCard                 = nullptr;
+
+        // 清掉上一次显示的卡片
+        while ( contactGrid -> count ( ) > 0 )
+            {
+                QLayoutItem * item = contactGrid -> takeAt ( 0 );
+                if ( item -> widget ( ) )
+                    {
+                        item -> widget ( ) -> deleteLater ( );
+                    }
+                delete item;
+            }
+        for ( int row = 0 ; row < contactGrid -> rowCount ( ) ; ++ row )
+            {
+                contactGrid -> setRowStretch ( row , 0 );
+                contactGrid -> setRowMinimumHeight ( row , 0 );
+            }
+
+        for ( int i = 0 ; i < contacts . size ( ) ; ++ i )
+            {
+                auto * card = new ContactDisplayCard ( contacts [ i ] );
+                card -> setSelectedStyleSheet ( orangeCard );
+                connect
+                    (
+                     card ,
+                     & ContactDisplayCard::clicked ,
+                     this ,
+                     [ this , card ] ( qlonglong )
+                         {
+                             onContactCardClicked ( card );
+                         }
+                    );
+                contactGrid -> addWidget ( card , i / 2 , i % 2 , Qt::AlignTop | Qt::AlignLeft );
+            }
+
+        contactGrid -> setColumnStretch ( 0 , 0 );
+        contactGrid -> setColumnStretch ( 1 , 0 );
+        // 按滚动区可视宽高的一半给卡片定尺寸；滚动条出现后下一轮事件循环再校正一次
+        updateCardSizes ( );
+        QTimer::singleShot ( 0 , this , [ this ] { updateCardSizes ( ); } );
+    }
+
+void
+    MainWindow::updateCardSizes ( )
+    {
+        if ( ! contactGrid || ! contactScroll )
+            {
+                return;
+            }
+
+        const int      spacing         = std::max ( 0 , contactGrid -> horizontalSpacing ( ) );
+        const int      verticalSpacing = std::max ( 0 , contactGrid -> verticalSpacing ( ) );
+        const QMargins margins         = contactGrid -> contentsMargins ( );
+
+        const int viewportWidth  = contactScroll -> viewport ( ) -> width ( );
+        const int viewportHeight = contactScroll -> viewport ( ) -> height ( );
+        const int usableWidth    = viewportWidth - margins . left ( ) - margins . right ( ) - spacing;
+        const int usableHeight   = viewportHeight - margins . top ( ) - margins . bottom ( ) - verticalSpacing;
+
+        const int cardWidth  = std::max ( 120 , usableWidth / 2 );
+        const int cardHeight = std::max ( 120 , usableHeight / 2 );
+
+        for ( int i = 0 ; i < contactGrid -> count ( ) ; ++ i )
+            {
+                QLayoutItem * item = contactGrid -> itemAt ( i );
+                if ( ! item )
+                    {
+                        continue;
+                    }
+                if ( auto * card = dynamic_cast < ContactDisplayCard * > ( item -> widget ( ) ) )
+                    {
+                        card -> setFixedSize ( cardWidth , cardHeight );
+                    }
+            }
+    }
+
+void
+    MainWindow::resizeEvent ( QResizeEvent * event )
+    {
+        QMainWindow::resizeEvent ( event );
+        updateCardSizes ( );
+        QTimer::singleShot ( 0 , this , [ this ] { updateCardSizes ( ); } );
+    }
+
+void
+    MainWindow::onContactCardClicked ( ContactDisplayCard * card )
+    {
+        if ( ! card || card == selectedCard )
+            {
+                return;
+            }
+        if ( selectedCard )
+            {
+                selectedCard -> setSelected ( false );
+            }
+        selectedCard = card;
+        selectedCard -> setSelected ( true );
+    }
 
 void
     MainWindow::addContact ( )
     {
         auto * cicer = new CICer ( this , "添加联系人" );
         cicer -> exec ( );
-        // render display area
+        refreshContactsDisplayArea ( );
     }
 
 void
-    MainWindow::deleteContact ( ) { }
+    MainWindow::deleteContact ( )
+    {
+        if ( selectedCard == nullptr )
+            {
+                QMessageBox::warning ( this , tr ( "提示" ) , tr ( "请先选择联系人" ) );
+                return;
+            }
+        const qlonglong id    = selectedCard -> contactId ( );
+        const auto      reply = QMessageBox::question
+            (
+             this ,
+             tr ( "确认" ) ,
+             tr ( "确定要删除选中的联系人吗？" ) ,
+             QMessageBox::Yes | QMessageBox::No ,
+             QMessageBox::No
+            );
+        if ( reply != QMessageBox::Yes )
+            {
+                return;
+            }
+
+        QString             filepath = "contact.db";
+        ContactEventHandler ceh ( filepath );
+        if ( ! ceh . deleteContact ( id ) )
+            {
+                QMessageBox::warning ( this , tr ( "提示" ) , tr ( "删除失败" ) );
+                return;
+            }
+        refreshContactsDisplayArea ( );
+    }
 
 void
-    MainWindow::updateContact ( ) { }
+    MainWindow::updateContact ( )
+    {
+        if ( selectedCard == nullptr )
+            {
+                QMessageBox::warning ( this , tr ( "提示" ) , tr ( "请先选择联系人" ) );
+                return;
+            }
+        const qlonglong id = selectedCard -> contactId ( );
+
+        QString             filepath = "contact.db";
+        ContactEventHandler ceh ( filepath );
+        const QList < Contact > contacts = ceh . loadContacts ( );
+        const Contact *          target   = nullptr;
+        for ( const Contact & contact : contacts )
+            {
+                if ( contact . id == id )
+                    {
+                        target = & contact;
+                        break;
+                    }
+            }
+        if ( target == nullptr )
+            {
+                QMessageBox::warning ( this , tr ( "提示" ) , tr ( "未找到所选联系人" ) );
+                refreshContactsDisplayArea ( );
+                return;
+            }
+
+        auto * cicer = new CICer ( this , "修改联系人" );
+        cicer -> loadContact ( * target );
+        if ( cicer -> exec ( ) == QDialog::Accepted )
+            {
+                refreshContactsDisplayArea ( );
+            }
+        cicer -> deleteLater ( );
+    }

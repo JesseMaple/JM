@@ -138,7 +138,13 @@ add_executable(Conck_Cpp_GUI_Qt
         Conck_Cpp_GUI_Qt/NoRectException.cpp
         Conck_Cpp_GUI_Qt/NoRectException.h
         Conck_Cpp_GUI_Qt/CICer.cpp
-        Conck_Cpp_GUI_Qt/CICer.h)
+        Conck_Cpp_GUI_Qt/CICer.h
+        Conck_Cpp_GUI_Qt/ContactEventHandler.cpp
+        Conck_Cpp_GUI_Qt/ContactEventHandler.h
+        Conck_Cpp_GUI_Qt/Contact.cpp
+        Conck_Cpp_GUI_Qt/Contact.h
+        Conck_Cpp_GUI_Qt/ContactDisplayCard.cpp
+        Conck_Cpp_GUI_Qt/ContactDisplayCard.h)
 
 target_link_libraries(Conck_Cpp_GUI_Qt PRIVATE
     Qt6::Core

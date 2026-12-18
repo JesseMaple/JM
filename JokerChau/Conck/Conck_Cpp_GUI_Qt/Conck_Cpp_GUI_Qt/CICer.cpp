@@ -19,6 +19,8 @@
 #include <utility>
 #include <QLayoutItem>
 #include "MainWindow.h"
+#include <cstddef>
+#include "ContactEventHandler.h"
 
 // 展示区：滚动区 + 内部容器 + 垂直布局，与 Python 版结构一致
 static std::pair < QScrollArea * , QVBoxLayout * >
@@ -118,8 +120,11 @@ static QStringList
 void
     CICer::ensure ( )
     {
-        const QString name   = nameEdit -> text ( ) . trimmed ( );
-        const QString gender = genderEdit -> text ( ) . trimmed ( );
+        const QString name       = nameEdit -> text ( ) . trimmed ( );
+        const QString genderText = genderEdit -> text ( ) . trimmed ( );
+        const QString gender     = genderText == tr ( "未设置" ) ? QString ( ) : genderText;
+        const bool    careGender = gender != "";
+        const bool    male       = gender == tr ( "男" );
 
         QStringList   numbers = collectTips ( numberDisplayLayout );
         const QString number  = numberEdit -> text ( ) . trimmed ( );
@@ -142,6 +147,13 @@ void
                 emails << email;
             }
 
+        QStringList   groups = collectTips ( groupDisplayLayout );
+        const QString group  = groupEdit -> text ( ) . trimmed ( );
+        if ( ! group . isEmpty ( ) && ! groups . contains ( group ) )
+            {
+                groups << group;
+            }
+
         if ( name . isEmpty ( ) )
             {
                 QMessageBox::warning ( this , tr ( "提示" ) , tr ( "联系人必须有姓名" ) );
@@ -158,10 +170,43 @@ void
         numbers_   = numbers;
         addresses_ = addresses;
         emails_    = emails;
+        groups_    = groups;
 
-        // save info
+        QString             filepath = "contact.db";
+        ContactEventHandler hdl ( filepath );
+        Contact             contact;
+        contact . id        = editingId;
+        contact . name      = name_;
+        contact . gender    = gender_;
+        contact . numbers   = numbers_;
+        contact . addresses = addresses_;
+        contact . emails    = emails_;
+        contact . groups    = groups_;
+
+        const bool ok = editingId != 0 ?
+                            hdl . updateContact ( contact ) :
+                            hdl . saveContact ( contact );
+        if ( ! ok )
+            {
+                QMessageBox::warning
+                    (
+                     this ,
+                     tr ( "提示" ) ,
+                     editingId != 0 ? tr ( "修改失败" ) : tr ( "保存失败" )
+                    );
+                return;
+            }
 
         accept ( );
+    }
+
+void
+    CICer::setTabOrders ( std::vector < QWidget * > & widgets )
+    {
+        for ( std::size_t i = 1 ; i < widgets . size ( ) ; i ++ )
+            {
+                setTabOrder ( widgets [ i - 1 ] , widgets [ i ] );
+            }
     }
 
 QString
@@ -200,6 +245,37 @@ QStringList
         return groups_;
     }
 
+void
+    CICer::loadContact ( const Contact & contact )
+    {
+        editingId = contact . id;
+
+        nameEdit -> setText ( contact . name );
+        if ( contact . gender . isEmpty ( ) )
+            {
+                genderChooser -> setCurrentText ( tr ( "未设置" ) );
+            }
+        else
+            {
+                genderChooser -> setCurrentText ( contact . gender );
+            }
+        genderEdit -> setText ( genderChooser -> currentText ( ) );
+
+        auto fillTips = [ this ] ( const QStringList & values , QLineEdit * edit , QLayout * layout )
+            {
+                for ( const QString & value : values )
+                    {
+                        edit -> setText ( value );
+                        addTip ( edit , layout );
+                    }
+            };
+
+        fillTips ( contact . numbers , numberEdit , numberDisplayLayout );
+        fillTips ( contact . addresses , addressEdit , addressDisplayLayout );
+        fillTips ( contact . emails , emailEdit , emailDisplayLayout );
+        fillTips ( contact . groups , groupEdit , groupDisplayLayout );
+    }
+
 CICer::CICer ( QWidget * parent , const char * title )
     :
     ContactInfoController ( QRect ( 0 , 0 , 400 , 600 ) , parent , title )
@@ -230,7 +306,7 @@ CICer::CICer ( QWidget * parent , const char * title )
         emailEdit   = new QLineEdit;
         groupEdit   = new QLineEdit;
 
-        auto * genderChooser  = new QComboBox;
+        genderChooser         = new QComboBox;
         auto * numberEnsurer  = new QPushButton;
         auto * addressEnsurer = new QPushButton;
         auto * emailEnsurer   = new QPushButton;
@@ -286,13 +362,13 @@ CICer::CICer ( QWidget * parent , const char * title )
         genderEdit -> setText ( tr ( "男" ) );
         genderEdit -> setReadOnly ( true );
         genderEdit -> setFocusPolicy ( Qt::NoFocus );
-        genderChooser -> addItems ( { tr ( "男" ) , tr ( "女" ) } );
+        genderChooser -> addItems ( { tr ( "男" ) , tr ( "女" ) , tr ( "未设置" ) } );
         connect
             (
              genderChooser ,
              & QComboBox::currentTextChanged ,
              this ,
-             [this, genderChooser]
+             [this]
                  {
                      genderEdit -> setText ( genderChooser -> currentText ( ) );
                  }
@@ -543,23 +619,27 @@ CICer::CICer ( QWidget * parent , const char * title )
         tempGroupContainer -> setStyleSheet ( CICerStyle );
         tempGroupContainer -> setGraphicsEffect ( shadowMaker ( ) );
 
-        setTabOrder ( nameEdit , genderChooser );
-        setTabOrder ( genderChooser , numberEdit );
-        setTabOrder ( numberEdit , numberEnsurer );
-        setTabOrder ( numberEnsurer , addressEdit );
-        setTabOrder ( addressEdit , addressEnsurer );
-        setTabOrder ( addressEnsurer , emailEdit );
-        setTabOrder ( emailEdit , emailEnsurer );
-        setTabOrder ( emailEnsurer , groupEdit );
-        setTabOrder ( groupEdit , groupEnsurer );
-        setTabOrder ( groupEnsurer , familyBtn );
-        setTabOrder ( familyBtn , friendBtn );
-        setTabOrder ( friendBtn , teacherBtn );
-        setTabOrder ( teacherBtn , colleagueBtn );
-        setTabOrder ( colleagueBtn , supervisorBtn );
-        setTabOrder ( supervisorBtn , ensureButton );
-        setTabOrder ( ensureButton , cancelButton );
-        setTabOrder ( cancelButton , nameEdit );
+        std::vector < QWidget * > widgets = {
+                nameEdit ,
+                genderChooser ,
+                numberEdit ,
+                numberEnsurer ,
+                addressEdit ,
+                addressEnsurer ,
+                emailEdit ,
+                emailEnsurer ,
+                groupEdit ,
+                groupEnsurer ,
+                familyBtn ,
+                friendBtn ,
+                teacherBtn ,
+                colleagueBtn ,
+                supervisorBtn ,
+                ensureButton ,
+                cancelButton ,
+                nameEdit
+            };
+        setTabOrders ( widgets );
         nameEdit -> installEventFilter ( this );
         nameEdit -> setFocus ( );
     }

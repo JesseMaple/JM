@@ -6,13 +6,16 @@
 #define CONCK_CPP_GUI_QT_CICER_H
 
 #include "ContactInfoController.h"
+#include "Contact.h"
 #include <QRect>
 #include <QString>
 #include <QStringList>
 #include <QShowEvent>
 #include <QScrollArea>
+#include <vector>
 
 class QLineEdit;
+class QComboBox;
 class QLayout;
 class QEvent;
 
@@ -42,12 +45,19 @@ class CICer : public ContactInfoController
             QStringList
                 groupTexts ( ) const;
 
+            // 用于“修改联系人”：把联系人数据填进界面，确认时走 updateContact
+            void
+                loadContact ( const Contact & contact );
+
         private:
             void
                 addTip ( QLineEdit * edit , QLayout * layout );
 
             void
                 ensure ( );
+
+            void
+                setTabOrders ( std::vector < QWidget * > & widgets );
 
             const char * CICerStyle = R"(
     QLineEdit {
@@ -65,6 +75,7 @@ class CICer : public ContactInfoController
 
             QLineEdit * nameEdit             = nullptr;
             QLineEdit * genderEdit           = nullptr;
+            QComboBox * genderChooser        = nullptr;
             QLineEdit * numberEdit           = nullptr;
             QLineEdit * addressEdit          = nullptr;
             QLineEdit * emailEdit            = nullptr;
@@ -80,6 +91,8 @@ class CICer : public ContactInfoController
             QStringList addresses_;
             QStringList emails_;
             QStringList groups_;
+
+            qlonglong   editingId = 0;     // 0 表示新增，非 0 表示正在修改该 id
 
         protected:
             void
