@@ -10,6 +10,7 @@
 #include <QSqlError>
 #include <QDebug>
 
+// 获取数据库地址并初始化filepath
 ContactEventHandler::ContactEventHandler ( QString & filepath )
     :
     filepath ( filepath )
@@ -600,7 +601,7 @@ namespace
             }
     }
 
-QList < Contact >
+QList < Contact > // 当数据库打开失败时返回空列表
     ContactEventHandler::loadContacts ( const QString & keyword )
     {
         QList < Contact > contacts;
@@ -612,8 +613,10 @@ QList < Contact >
                 return contacts;
             }
 
+        // 字符串去皮
         const QString trimmed = keyword . trimmed ( );
 
+        // 模糊匹配所有联系人信息和输入的信息，若输入为空则视作全量匹配
         QString sql = "SELECT c.id, c.name, c.gender FROM contacts c ";
         if ( ! trimmed . isEmpty ( ) )
             {
