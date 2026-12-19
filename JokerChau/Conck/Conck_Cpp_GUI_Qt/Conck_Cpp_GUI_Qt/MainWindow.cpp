@@ -34,16 +34,20 @@ MainWindow::MainWindow ( QWidget * parent )
         centralWidget = new QWidget;
         setCentralWidget ( centralWidget );
         centralWidget -> setStyleSheet ( "background: #f5f5f5;" );
-        auto * centralLayout = new QVBoxLayout ( centralWidget );
+        centralLayout = new QVBoxLayout ( centralWidget );
 
+        // 布局中心区域
         centralLayout -> addStretch ( 5 );
-        setTopArea ( centralLayout , 2 );
+        setTopArea ( 2 );
         centralLayout -> addStretch ( 5 );
-        setMidArea ( centralLayout , 36 );
+        setMidArea ( 36 );
         centralLayout -> addStretch ( 5 );
-        setBottomArea ( centralLayout , 2 );
+        setBottomArea ( 2 );
         centralLayout -> addStretch ( 5 );
+
+        // 刷新联系人避免刚进应用不显示联系人
         refreshContactsDisplayArea ( );
+
         centralWidget -> show ( );
     }
 
@@ -73,7 +77,7 @@ QRect
         return { usedX , usedY , usedWidth , usedHeight };
     }
 
-void
+void // 设置主窗口大小
     MainWindow::setRectNeeded ( )
     {
         auto * screen = QGuiApplication::primaryScreen ( );
@@ -90,7 +94,7 @@ void
     }
 
 void
-    MainWindow::setTopArea ( QBoxLayout * layout , int stretchFactor )
+    MainWindow::setTopArea ( int stretchFactor )
     {
         auto * mainLayout    = new QHBoxLayout;
         auto * inputLayout   = new QHBoxLayout;
@@ -98,7 +102,8 @@ void
         auto * inputEdit     = new QLineEdit;
         auto * refreshButton = new QPushButton;
 
-        layout -> addLayout ( mainLayout , stretchFactor );
+        // 设置布局
+        centralLayout -> addLayout ( mainLayout , stretchFactor );
         mainLayout -> addStretch ( 3 );
         mainLayout -> addLayout ( inputLayout , 9 );
         inputLayout -> addWidget ( promptLabel );
@@ -108,6 +113,7 @@ void
         inputEdit -> setSizePolicy ( QSizePolicy::Expanding , QSizePolicy::Expanding );
         refreshButton -> setSizePolicy ( QSizePolicy::Expanding , QSizePolicy::Expanding );
 
+        // 设置视觉效果与行为
         promptLabel -> setText ( tr ( "搜索：" ) );
         inputEdit -> setPlaceholderText ( tr ( "请输入联系人信息……" ) );
         refreshButton -> setText ( tr ( "刷新" ) );
@@ -141,8 +147,9 @@ void
     }
 
 void
-    MainWindow::setMidArea ( QBoxLayout * layout , int stretchFactor )
+    MainWindow::setMidArea ( int stretchFactor )
     {
+        // 滚动
         auto * scroll = new QScrollArea;
         scroll -> setWidgetResizable ( true );
         scroll -> setFrameShape ( QFrame::NoFrame );
@@ -153,14 +160,14 @@ void
         grid -> setAlignment ( Qt::AlignTop | Qt::AlignLeft );
 
         scroll -> setWidget ( content );
-        layout -> addWidget ( scroll , stretchFactor );
+        centralLayout -> addWidget ( scroll , stretchFactor );
 
         contactGrid   = grid;
         contactScroll = scroll;
     }
 
 void
-    MainWindow::setBottomArea ( QBoxLayout * layout , int stretchFactor )
+    MainWindow::setBottomArea ( int stretchFactor )
     {
         auto *      mainLayout   = new QHBoxLayout;
         auto *      addButton    = new QPushButton;
@@ -168,7 +175,8 @@ void
         auto *      updateButton = new QPushButton;
         ShadowMaker shadowMaker;
 
-        layout -> addLayout ( mainLayout , stretchFactor );
+        // 设置布局
+        centralLayout -> addLayout ( mainLayout , stretchFactor );
         mainLayout -> addStretch ( 6 );
         mainLayout -> addWidget ( addButton , 4 );
         mainLayout -> addStretch ( 6 );
@@ -180,6 +188,7 @@ void
         deleteButton -> setSizePolicy ( QSizePolicy::Expanding , QSizePolicy::Expanding );
         updateButton -> setSizePolicy ( QSizePolicy::Expanding , QSizePolicy::Expanding );
 
+        // 设置视觉效果和行为
         addButton -> setText ( tr ( "添加" ) );
         deleteButton -> setText ( tr ( "删除" ) );
         updateButton -> setText ( tr ( "修改" ) );
@@ -194,7 +203,7 @@ void
         connect ( updateButton , & QPushButton::clicked , this , & MainWindow::updateContact );
     }
 
-void
+void // 刷新联系人
     MainWindow::refreshContactsDisplayArea ( const QString & info )
     {
         QString             filepath = "contact.db";

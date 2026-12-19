@@ -22,7 +22,7 @@ class MainWindow : public QMainWindow
             Q_OBJECT
 
         public:
-            inline static QRect rectNoTaskbar;
+            static inline QRect rectNoTaskbar;
 
             explicit
                 MainWindow ( QWidget * parent = nullptr );
@@ -50,9 +50,10 @@ class MainWindow : public QMainWindow
             QRect usedRect;
 
             QWidget *            centralWidget;
+            QVBoxLayout *        centralLayout;
             QGridLayout *        contactGrid;
             QScrollArea *        contactScroll = nullptr;
-            ContactDisplayCard * selectedCard = nullptr;
+            ContactDisplayCard * selectedCard  = nullptr;
 
             const char * skyCard = R"(
     border: 1px solid #56F7F0;
@@ -74,13 +75,13 @@ class MainWindow : public QMainWindow
                 setRectNeeded ( );
 
             void
-                setTopArea ( QBoxLayout * layout , int stretchFactor );
+                setTopArea ( int stretchFactor );
 
             void
-                setMidArea ( QBoxLayout * layout , int stretchFactor );
+                setMidArea ( int stretchFactor );
 
             void
-                setBottomArea ( QBoxLayout * layout , int stretchFactor );
+                setBottomArea ( int stretchFactor );
 
             void
                 refreshContactsDisplayArea ( const QString & info = "" );
