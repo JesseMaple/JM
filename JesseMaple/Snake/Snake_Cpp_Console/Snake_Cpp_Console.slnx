@@ -1,0 +1,7 @@
+<Solution>
+  <Configurations>
+    <Platform Name="x64" />
+    <Platform Name="x86" />
+  </Configurations>
+  <Project Path="Snake_Cpp_Console/Snake_Cpp_Console.vcxproj" />
+</Solution>
