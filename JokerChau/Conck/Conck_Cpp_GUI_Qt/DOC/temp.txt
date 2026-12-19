@@ -1,0 +1,12 @@
+refreshContactsDisplayArea MainWindow
+loadContacts ContactEventHandler
+
+MainWindow ( QWidget * parent = nullptr );
+setRectNeeded ( );
+setTopArea ( int stretchFactor );
+setMidArea ( int stretchFactor );
+setBottomArea ( int stretchFactor );
+refreshContactsDisplayArea ( const QString & info = "" );
+
+ContactEventHandler ( QString & filepath );
+loadContacts ( const QString & keyword )
