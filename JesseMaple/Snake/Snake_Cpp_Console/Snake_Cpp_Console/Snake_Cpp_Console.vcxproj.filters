@@ -23,5 +23,6 @@
     <None Include="..\.gitignore">
       <Filter>资源文件</Filter>
     </None>
+    <None Include="README.md" />
   </ItemGroup>
 </Project>
