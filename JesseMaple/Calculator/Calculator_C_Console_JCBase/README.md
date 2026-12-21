@@ -2,6 +2,8 @@
 
 一个用 C23 写的命令行计算器，表达式求值部分由手写递归下降解析器完成，字符串、容器和 I/O 依赖 [JCBase](https://github.com/JokerChau/JCBase)。
 
+**注意：该项目目前已经完结**
+
 ## 获取
 
 目前没有发布预编译的可执行文件，只能从源码构建。项目位于仓库 `JesseMaple/JM` 的 `JesseMaple/Calculator/C_console_JCBase` 目录下：
