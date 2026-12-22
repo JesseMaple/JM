@@ -1,0 +1,6 @@
+{
+    "easy" : { "maxsteps" : 0, "minsteps" : 0, "playcount" : 0, "wincount" : 0 },
+    "hard" : { "maxsteps" : 0, "minsteps" : 0, "playcount" : 0, "wincount" : 0 },
+    "impossible" : { "maxsteps" : 0, "minsteps" : 0, "playcount" : 0, "wincount" : 0 },
+    "medium" : { "maxsteps" : 10, "minsteps" : 10, "playcount" : 1, "wincount" : 1 }
+}

@@ -1,0 +1,7 @@
+<Solution>
+  <Configurations>
+    <Platform Name="x64" />
+    <Platform Name="x86" />
+  </Configurations>
+  <Project Path="GuessNumber_Cpp_Console/GuessNumber_Cpp_Console.vcxproj" Id="7874b887-9a8e-4b5a-bc11-a80c6147cb9d" />
+</Solution>
