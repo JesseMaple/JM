@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Repository.h"
+
 #include <unordered_map>
 #include <string>
 #include <functional>
@@ -11,16 +13,18 @@ class UI {
 			helpPrompt ( );
 			modePrompt ( );
 			historyPrompt ( );
+			startPrompt ( );
 			quitPrompt ( );
 		} },
 		{ "help", [ this ] { helpPrompt ( ); } },
 		{ "mode", [ this ] { modePrompt ( ); } },
 		{ "history", [ this ] { historyPrompt ( ); } },
+		{ "start", [ this ] { startPrompt ( ); } },
 		{ "quit", [ this ] { quitPrompt ( ); } },
 	};
 
 	static void helpPrompt ( ) {
-		std::cout << "help | [<help/mode/quit>] --show help prompts" << std::endl;
+		std::cout << "help | [<help/mode/history/start/quit>] --show help prompts" << std::endl;
 	}
 
 	static void modePrompt ( ) {
@@ -29,6 +33,10 @@ class UI {
 
 	static void historyPrompt ( ) {
 		std::cout << "history --show game history" << std::endl;
+	}
+
+	static void startPrompt ( ) {
+		std::cout << "start --start the game" << std::endl;
 	}
 
 	static void quitPrompt ( ) {
@@ -40,5 +48,6 @@ public:
 	void totalPrompts ( std::string ask = "" );
 
 	void help ( );
-};
 
+	void showHistory ( const GameHistory& history );
+};

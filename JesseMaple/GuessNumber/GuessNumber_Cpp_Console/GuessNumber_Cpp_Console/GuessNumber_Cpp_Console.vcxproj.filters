@@ -24,12 +24,24 @@
     <ClCompile Include="StringTool.cpp">
       <Filter>源文件</Filter>
     </ClCompile>
+    <ClCompile Include="Repository.cpp">
+      <Filter>源文件</Filter>
+    </ClCompile>
+    <ClCompile Include="JSONTool.cpp">
+      <Filter>源文件</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="UI.h">
       <Filter>头文件</Filter>
     </ClInclude>
     <ClInclude Include="StringTool.h">
+      <Filter>头文件</Filter>
+    </ClInclude>
+    <ClInclude Include="Repository.h">
+      <Filter>头文件</Filter>
+    </ClInclude>
+    <ClInclude Include="JSONTool.h">
       <Filter>头文件</Filter>
     </ClInclude>
   </ItemGroup>
