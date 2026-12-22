@@ -55,7 +55,7 @@ int main ( ) {
 			func ( );
 		}
 		catch ( const std::out_of_range& e ) {
-			std::cerr << "Unkown command" << std::endl;
+			std::cerr << "Unknown command" << std::endl;
 		}
 	}
 }
