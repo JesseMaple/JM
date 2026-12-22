@@ -1,77 +1,824 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
-    <head>
-        <meta charset="UTF-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>LiveToday</title>
-        <style>
-            body{
-                font-family:"Microsoft YaHei",sans_serif;
-                max-width:600px;
-                margin:40px auto;
-                padding:0 20px;
-                background:#f5f5f5;
-            }
-            h1{
-                color:#333;
-                border-bottom:2px solid #0689ee;
-                padding-bottom:10px;
-            }
-            textarea{
-                width:100%;
-                height:500px;
-                padding:12px;
-                font-size:16px;
-                border:1px solid #ccc;
-                border-radius:8px;
-                resize:vertical;
-                line-height:1.6;
-                box-sizing:border-box;
-            }
-            button{
-                margin-top:10px;
-                padding:10px 20px;
-                font-size:16px;
-                border:none;
-                border-radius:6px;
-                cursor:pointer;
-            }
-            .save-tip{
-                color:#888;
-                font-size:14px;
-                margin-left:10px;
-            }
-            #clearBtn{
-                background:#ff6b6b;
-                color:while;
-            }
-        </style>
-    </head>
-    <body>
-        <div id="container">
-            <h1> “今日事”</h1>
-            <textarea id="todayText" placeholder="最近要做些什么呢……"></textarea>
-            <button id="saveBtn">保存</button>
-            <button id="clearBtn">清除</button>
-            <span class="save-tip">已保存</span>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>“今日事”</title>
+<style>
+    /* ================= 变量（与 index.html 保持一致） ================= */
+    :root {
+        --primary: #0689ee;
+        --primary-ink: #045cad;
+        --gold: #d4a141;
+        --gold-ink: #8f6112;
+        --ink: #22303d;
+        --muted: #68798a;
+        --glass: rgba(255, 255, 255, .60);
+        --glass-border: rgba(255, 255, 255, .78);
+        --radius: 15px;
+        --shadow: 0 10px 30px rgba(23, 56, 92, .08);
+    }
+
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+
+    body {
+        margin: 0;
+        min-height: 100vh;
+        padding: 30px clamp(14px, 3vw, 28px) 56px;
+        font-family: "Microsoft YaHei", "PingFang SC", "Helvetica Neue", system-ui, sans-serif;
+        color: var(--ink);
+        line-height: 1.6;
+        -webkit-font-smoothing: antialiased;
+        background:
+            radial-gradient(1100px 700px at 8% -12%, #d9ecff 0%, rgba(217, 236, 255, 0) 62%),
+            radial-gradient(900px 620px at 96% -6%, #ffe9c9 0%, rgba(255, 233, 201, 0) 58%),
+            radial-gradient(900px 700px at 42% 118%, #e7eefc 0%, rgba(231, 238, 252, 0) 60%),
+            linear-gradient(180deg, #f7fafd 0%, #eef3f9 100%);
+        background-attachment: fixed;
+    }
+
+    .bg-blobs {
+        position: fixed;
+        inset: 0;
+        z-index: -1;
+        overflow: hidden;
+        pointer-events: none;
+    }
+
+    .blob {
+        position: absolute;
+        border-radius: 50%;
+        filter: blur(70px);
+        opacity: .55;
+    }
+
+    .blob-a { width: 460px; height: 460px; left: -140px; top: -120px; background: #9fd0ff; }
+    .blob-b { width: 420px; height: 420px; right: -120px; top: 26%; background: #ffd9a3; }
+
+    :focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 6px; }
+
+    .glass {
+        background: var(--glass);
+        -webkit-backdrop-filter: blur(16px) saturate(160%);
+        backdrop-filter: blur(16px) saturate(160%);
+        border: 1px solid var(--glass-border);
+        border-radius: var(--radius);
+        box-shadow: var(--shadow), inset 0 1px 0 rgba(255, 255, 255, .85);
+    }
+
+    @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+        .glass { background: rgba(255, 255, 255, .92); }
+    }
+
+    .topline {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        max-width: 860px;
+        margin: 0 auto 14px;
+        padding: 0 4px;
+    }
+
+    .brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-size: .82rem;
+        color: var(--primary-ink);
+        font-weight: 600;
+        letter-spacing: .04em;
+    }
+
+    .logo-dot {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: var(--primary);
+        box-shadow: 0 0 0 4px rgba(6, 137, 238, .15);
+    }
+
+    .back-link {
+        color: var(--muted);
+        text-decoration: none;
+        font-size: .78rem;
+        padding: 5px 12px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, .5);
+        border: 1px solid rgba(255, 255, 255, .8);
+        transition: color .18s, background .18s, border-color .18s;
+    }
+
+    .back-link:hover {
+        color: var(--primary-ink);
+        background: rgba(255, 255, 255, .85);
+        border-color: rgba(6, 137, 238, .3);
+    }
+
+    .panel {
+        max-width: 860px;
+        margin: 0 auto;
+        padding: 26px 28px 22px;
+    }
+
+    .panel-head {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        min-height: 38px;
+        margin-bottom: 6px;
+    }
+
+    .panel-title {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin: 0;
+        font-size: 1.25rem;
+        letter-spacing: .03em;
+        color: var(--primary-ink);
+    }
+
+    .panel-title::before {
+        content: "";
+        width: 4px;
+        height: 20px;
+        border-radius: 2px;
+        background: linear-gradient(180deg, var(--primary), #63b8ff);
+        flex: 0 0 auto;
+    }
+
+    .hint {
+        margin: 0 0 14px;
+        font-size: .78rem;
+        color: var(--muted);
+    }
+
+    .search {
+        position: relative;
+        flex: 1;
+        max-width: 500px;
+    }
+
+    .search-icon {
+        position: absolute;
+        left: 13px;
+        top: 50%;
+        transform: translateY(-50%);
+        width: 15px;
+        height: 15px;
+        color: #8fa0b1;
+        pointer-events: none;
+    }
+
+    .search input {
+        width: 100%;
+        padding: 8px 16px 8px 36px;
+        border-radius: 999px;
+        border: 1px solid rgba(6, 137, 238, .25);
+        background: rgba(255, 255, 255, .62);
+        font-family: inherit;
+        font-size: .88rem;
+        color: var(--ink);
+        outline: none;
+        -webkit-appearance: none;
+        transition: background .2s, border-color .2s, box-shadow .2s;
+    }
+
+    .search input::placeholder { color: #93a3b3; }
+
+    .search input:focus {
+        background: #fff;
+        border-color: rgba(6, 137, 238, .45);
+        box-shadow: 0 0 0 4px rgba(6, 137, 238, .12);
+    }
+
+    .write-area textarea {
+        display: block;
+        width: 100%;
+        height: min(50vh, 480px);
+        min-height: 240px;
+        padding: 15px 17px;
+        resize: vertical;
+        font-family: inherit;
+        font-size: .93rem;
+        line-height: 1.85;
+        color: var(--ink);
+        border: 1px solid rgba(255, 255, 255, .9);
+        border-radius: 13px;
+        background: rgba(255, 255, 255, .52);
+        outline: none;
+        transition: background .2s, border-color .2s, box-shadow .2s;
+    }
+
+    .write-area textarea:focus {
+        background: #fff;
+        border-color: rgba(6, 137, 238, .4);
+        box-shadow: 0 0 0 4px rgba(6, 137, 238, .1);
+    }
+
+    .write-area textarea::placeholder { color: #93a3b3; }
+
+    .todo-list {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        min-height: 240px;
+        max-height: min(52vh, 500px);
+        overflow: auto;
+        padding: 2px;
+        scrollbar-width: thin;
+    }
+
+    .empty-tip {
+        padding: 56px 16px;
+        text-align: center;
+        color: var(--muted);
+        font-size: .86rem;
+        border: 1px dashed rgba(6, 137, 238, .25);
+        border-radius: 12px;
+        background: rgba(255, 255, 255, .26);
+    }
+
+    .todo-item {
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+        padding: 11px 12px;
+        border-radius: 12px;
+        background: rgba(255, 255, 255, .52);
+        border: 1px solid rgba(255, 255, 255, .85);
+        box-shadow: 0 2px 8px rgba(23, 56, 92, .04);
+        transition: background .18s, border-color .18s;
+    }
+
+    .todo-item:hover {
+        background: rgba(255, 255, 255, .76);
+        border-color: rgba(6, 137, 238, .22);
+    }
+
+    .todo-item.done { background: rgba(255, 255, 255, .32); }
+
+    .todo-check {
+        flex: 0 0 auto;
+        width: 16px;
+        height: 16px;
+        margin: 3px 0 0;
+        accent-color: var(--primary);
+        cursor: pointer;
+    }
+
+    .todo-body {
+        flex: 1;
+        min-width: 0;
+    }
+
+    .todo-tag {
+        display: inline-flex;
+        align-items: center;
+        margin: 0 0 3px;
+        padding: 1px 9px;
+        border-radius: 999px;
+        font-size: .68rem;
+        font-weight: 600;
+        letter-spacing: .03em;
+        color: var(--gold-ink);
+        background: rgba(212, 161, 65, .16);
+        border: 1px solid rgba(212, 161, 65, .3);
+    }
+
+    .todo-text {
+        display: block;
+        font-size: .9rem;
+        line-height: 1.55;
+        color: var(--ink);
+        word-break: break-word;
+        white-space: pre-wrap;
+        transition: color .18s;
+    }
+
+    .todo-item.done .todo-text {
+        color: var(--muted);
+        text-decoration: line-through;
+    }
+
+    .todo-del {
+        flex: 0 0 auto;
+        margin-left: 4px;
+        padding: 3px 10px;
+        border-radius: 8px;
+        border: 1px solid rgba(255, 107, 107, .28);
+        background: rgba(255, 107, 107, .1);
+        color: #c0392b;
+        font-family: inherit;
+        font-size: .74rem;
+        cursor: pointer;
+        transition: background .18s, border-color .18s;
+    }
+
+    .todo-del:hover { background: rgba(255, 107, 107, .2); border-color: rgba(255, 107, 107, .45); }
+
+    .actions {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-top: 12px;
+    }
+
+    .btn {
+        padding: 8px 18px;
+        border-radius: 10px;
+        border: 1px solid rgba(6, 137, 238, .22);
+        background: rgba(255, 255, 255, .65);
+        color: var(--primary-ink);
+        font-family: inherit;
+        font-size: .88rem;
+        font-weight: 600;
+        cursor: pointer;
+        transition: transform .15s, box-shadow .18s, background .18s, border-color .18s;
+    }
+
+    .btn:hover {
+        transform: translateY(-1px);
+        background: rgba(255, 255, 255, .92);
+        border-color: rgba(6, 137, 238, .42);
+        box-shadow: 0 6px 16px rgba(6, 137, 238, .12);
+    }
+
+    .btn:active { transform: translateY(0) scale(.98); }
+
+    .btn-primary {
+        color: #fff;
+        border-color: transparent;
+        background: linear-gradient(135deg, var(--primary), #3aa7ff);
+        box-shadow: 0 6px 16px rgba(6, 137, 238, .25);
+    }
+
+    .btn-primary:hover { background: linear-gradient(135deg, var(--primary), #59b4ff); }
+
+    .btn-danger {
+        color: #c0392b;
+        border-color: rgba(255, 107, 107, .32);
+        background: rgba(255, 107, 107, .1);
+    }
+
+    .btn-danger:hover { background: rgba(255, 107, 107, .2); border-color: rgba(255, 107, 107, .45); }
+
+    .save-tip {
+        margin-left: 4px;
+        color: var(--muted);
+        font-size: .78rem;
+    }
+
+    @media (max-width: 600px) {
+        body { padding: 18px 10px 40px; }
+        .panel { padding: 20px 16px 16px; }
+        .panel-title { font-size: 1.1rem; }
+        .panel-head { gap: 10px; }
+        .todo-del { padding: 3px 8px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        * { transition: none !important; animation: none !important; }
+    }
+</style>
+</head>
+<body>
+<div class="bg-blobs" aria-hidden="true">
+    <span class="blob blob-a"></span>
+    <span class="blob blob-b"></span>
+</div>
+
+<div class="topline">
+    <div class="brand">
+        <span class="logo-dot" aria-hidden="true"></span>
+        <span>工具箱 · 目标小记</span>
+    </div>
+    <a class="back-link" href="index.html">← 返回工具箱</a>
+</div>
+
+<main class="panel glass">
+    <div class="panel-head">
+        <h1 class="panel-title" id="page-title">“今日事”</h1>
+        <div class="search" id="searchWrap" hidden>
+            <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                 stroke-linecap="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="7"></circle>
+                <path d="M20 20l-3.5-3.5"></path>
+            </svg>
+            <input id="searchInput" type="search" placeholder="搜索待办：内容 / 标签 / 状态…"
+                   autocomplete="off" spellcheck="false" aria-label="搜索待办">
         </div>
-        <script>
-            const textarea=document.getElementById("todayText");
-            const clearBtn=document.getElementById("clearBtn");
+    </div>
 
-            const savedText=document.getItem("itemsToday");
-            if(savedText){
-                textarea.value=savedText;
+    <p class="hint" id="writeHint">每行一条待办；行首写 [标签] 可以为这条待办加标签，例如：[学习] 背单词。没有标签就直接写内容。</p>
+
+    <div class="write-area" id="writeArea">
+        <textarea id="todayText" aria-label="待办内容"
+                  placeholder="今天要做些什么呢……&#10;&#10;例如：&#10;[学习] 背单词&#10;[运动] 跑步 3 公里&#10;[游戏] 放松半小时&#10;没有标签就直接写内容……"></textarea>
+    </div>
+
+    <div class="todo-list" id="todoList" role="list" hidden></div>
+
+    <div class="actions">
+        <button id="saveBtn" class="btn btn-primary" type="button">保存</button>
+        <button id="clearBtn" class="btn btn-danger" type="button">清除</button>
+        <button id="recordBtn" class="btn" type="button">记录</button>
+        <span class="save-tip" id="saveTip" role="status">已保存</span>
+    </div>
+</main>
+
+<script>
+(function () {
+    'use strict';
+
+    var STORAGE_KEY = 'todayThings.v1';
+
+    // 原来四个页面的 localStorage 键；第一次打开整合页时把它们的内容合并过来
+    var LEGACY_KEYS = [
+        ['itemsToday', ''],
+        ['studyStuff', '学习'],
+        ['gameStuff', '游戏'],
+        ['sportsStuff', '运动']
+    ];
+
+    var pageTitle = document.getElementById('page-title');
+    var writeHint = document.getElementById('writeHint');
+    var searchWrap = document.getElementById('searchWrap');
+    var searchInput = document.getElementById('searchInput');
+    var writeArea = document.getElementById('writeArea');
+    var textarea = document.getElementById('todayText');
+    var todoList = document.getElementById('todoList');
+    var saveBtn = document.getElementById('saveBtn');
+    var clearBtn = document.getElementById('clearBtn');
+    var recordBtn = document.getElementById('recordBtn');
+    var saveTip = document.getElementById('saveTip');
+
+    var tasks = [];
+    var mode = 'write';   // write = 写入状态，record = 记录状态
+    var query = '';
+
+    function makeId() {
+        return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+    }
+
+    function makeTask(tag, text, done, id, createdAt) {
+        return {
+            id: id || makeId(),
+            tag: String(tag == null ? '' : tag).trim(),
+            text: String(text == null ? '' : text).trim(),
+            done: !!done,
+            createdAt: createdAt || Date.now()
+        };
+    }
+
+    // 每行一条待办。标签写法：[学习] 背单词 或 #学习 背单词；也支持不写标签
+    function parseLines(raw, fallbackTag) {
+        var out = [];
+        String(raw == null ? '' : raw).split(/\r?\n/).forEach(function (line) {
+            var s = line.trim();
+            if (!s) return;
+            var tag = '';
+            var text = s;
+            var m = s.match(/^\[([^\[\]]+)\]\s*(.*)$/);
+            if (m) {
+                tag = m[1].trim();
+                text = m[2].trim();
+                if (!text) {
+                    text = s;
+                    tag = '';
+                }
+            } else {
+                m = s.match(/^#([^\s#]+)\s+(.+)$/);
+                if (m) {
+                    tag = m[1].trim();
+                    text = m[2].trim();
+                }
             }
+            if (!tag && fallbackTag) tag = fallbackTag;
+            out.push({ tag: tag, text: text });
+        });
+        return out;
+    }
 
-            textarea.addEventListener("input",function(){
-                localStorage.setItem("itemsToday",textarea.value);
-            });
+    function serializeTask(t) {
+        return t.tag ? '[' + t.tag + '] ' + t.text : t.text;
+    }
 
-            clearBtn.addEventListener("click",function(){
-                textarea.value="";
-                localStorage.removeItem("itemsToday");
+    function serializeTasks() {
+        return tasks.map(serializeTask).join('\n');
+    }
+
+    function readStore() {
+        var raw;
+        try {
+            raw = window.localStorage.getItem(STORAGE_KEY);
+        } catch (e) {
+            return null;
+        }
+        if (raw === null) return null;
+        try {
+            var arr = JSON.parse(raw);
+            if (!Array.isArray(arr)) return null;
+            var out = [];
+            arr.forEach(function (item) {
+                if (!item || typeof item.text !== 'string') return;
+                var t = makeTask(item.tag, item.text, item.done,
+                    typeof item.id === 'string' ? item.id : '', item.createdAt);
+                if (t.text) out.push(t);
             });
-        </script>
-    </body>
+            return out;
+        } catch (e) {
+            return null;
+        }
+    }
+
+    function migrateLegacy() {
+        var out = [];
+        LEGACY_KEYS.forEach(function (pair) {
+            var raw = null;
+            try {
+                raw = window.localStorage.getItem(pair[0]);
+            } catch (e) {}
+            if (!raw) return;
+            parseLines(raw, pair[1]).forEach(function (item) {
+                out.push(makeTask(item.tag, item.text));
+            });
+        });
+        return out;
+    }
+
+    function persist() {
+        try {
+            window.localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks));
+        } catch (e) {}
+    }
+
+    function setTip(text) {
+        saveTip.textContent = text;
+    }
+
+    // 写入状态输入框 -> 列表数据；相同内容的行尽量保留原来的 id 和 done
+    function syncFromText() {
+        var parsed = parseLines(textarea.value, '');
+        var buckets = {};
+        tasks.forEach(function (t) {
+            var key = serializeTask(t);
+            if (!buckets[key]) buckets[key] = [];
+            buckets[key].push(t);
+        });
+        var used = {};
+        tasks = parsed.map(function (item) {
+            var key = item.tag ? '[' + item.tag + '] ' + item.text : item.text;
+            var bucket = buckets[key] || [];
+            var at = used[key] || 0;
+            if (at < bucket.length) {
+                used[key] = at + 1;
+                bucket[at].tag = item.tag;
+                bucket[at].text = item.text;
+                return bucket[at];
+            }
+            return makeTask(item.tag, item.text);
+        });
+        persist();
+        if (mode === 'write') setTip('已保存');
+    }
+
+    function fuzzyScore(text, q) {
+        if (!text) return -1;
+        var t = text.toLowerCase();
+        var idx = t.indexOf(q);
+        if (idx > -1) return 100 - Math.min(idx, 45);
+        var pos = 0;
+        var gaps = 0;
+        for (var i = 0; i < q.length; i++) {
+            var p = t.indexOf(q.charAt(i), pos);
+            if (p === -1) return -1;
+            gaps += p - pos;
+            pos = p + 1;
+        }
+        return 32 - Math.min(gaps, 24);
+    }
+
+    // 模糊匹配内容、标签、完成状态
+    function visibleTasks() {
+        var q = query.trim().toLowerCase();
+        if (!q) return tasks.slice();
+        return tasks.filter(function (t) {
+            var hay = [t.text, t.tag, t.done ? '已完成' : '未完成'].join(' ').toLowerCase();
+            return fuzzyScore(hay, q) >= 0;
+        });
+    }
+
+    function updateTip() {
+        if (mode === 'record') {
+            var shown = visibleTasks().length;
+            setTip(query.trim()
+                ? '匹配 ' + shown + ' / ' + tasks.length + ' 条'
+                : '共 ' + tasks.length + ' 条');
+        } else {
+            setTip('已保存');
+        }
+    }
+
+    function renderList() {
+        var shown = visibleTasks();
+        todoList.innerHTML = '';
+
+        if (!shown.length) {
+            var empty = document.createElement('div');
+            empty.className = 'empty-tip';
+            empty.textContent = tasks.length ? '没有匹配的待办' : '还没有待办，先写几条再点“记录”吧';
+            todoList.appendChild(empty);
+        } else {
+            shown.forEach(function (task) {
+                var row = document.createElement('div');
+                row.className = 'todo-item' + (task.done ? ' done' : '');
+                row.setAttribute('role', 'listitem');
+
+                var check = document.createElement('input');
+                check.type = 'checkbox';
+                check.className = 'todo-check';
+                check.checked = task.done;
+                check.setAttribute('aria-label', (task.done ? '取消完成：' : '标记完成：') + task.text);
+
+                var body = document.createElement('div');
+                body.className = 'todo-body';
+                if (task.tag) {
+                    var tagEl = document.createElement('span');
+                    tagEl.className = 'todo-tag';
+                    tagEl.textContent = task.tag;
+                    body.appendChild(tagEl);
+                }
+                var textEl = document.createElement('span');
+                textEl.className = 'todo-text';
+                textEl.textContent = task.text;
+                body.appendChild(textEl);
+
+                var del = document.createElement('button');
+                del.type = 'button';
+                del.className = 'todo-del';
+                del.textContent = '删除';
+                del.title = '删除这条待办';
+
+                check.addEventListener('change', function () {
+                    task.done = check.checked;
+                    row.classList.toggle('done', task.done);
+                    persist();
+                    if (query.trim()) renderList();
+                    else updateTip();
+                });
+
+                del.addEventListener('click', function () {
+                    if (!window.confirm('确定要删除这条待办吗？')) return;
+                    tasks = tasks.filter(function (item) {
+                        return item.id !== task.id;
+                    });
+                    persist();
+                    renderList();
+                });
+
+                row.appendChild(check);
+                row.appendChild(body);
+                row.appendChild(del);
+                todoList.appendChild(row);
+            });
+        }
+        updateTip();
+    }
+
+    function pad2(n) {
+        return (n < 10 ? '0' : '') + n;
+    }
+
+    function exportJson() {
+        var data = visibleTasks();
+        if (!data.length) {
+            setTip('没有可导出的待办');
+            return;
+        }
+        var payload = data.map(function (t) {
+            return {
+                id: t.id,
+                text: t.text,
+                tag: t.tag,
+                done: t.done,
+                createdAt: t.createdAt
+            };
+        });
+        var blob = new Blob([JSON.stringify(payload, null, 2)], {
+            type: 'application/json;charset=utf-8'
+        });
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement('a');
+        var d = new Date();
+        a.href = url;
+        a.download = '今日事-' + d.getFullYear() + pad2(d.getMonth() + 1) + pad2(d.getDate()) +
+            '-' + pad2(d.getHours()) + pad2(d.getMinutes()) + '.json';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(function () {
+            URL.revokeObjectURL(url);
+        }, 1000);
+        setTip('已导出 ' + payload.length + ' 条');
+    }
+
+    function enterRecord() {
+        syncFromText();
+        mode = 'record';
+        query = '';
+        searchInput.value = '';
+        pageTitle.hidden = true;
+        searchWrap.hidden = false;
+        writeHint.hidden = true;
+        writeArea.hidden = true;
+        todoList.hidden = false;
+        saveBtn.textContent = '导出';
+        recordBtn.textContent = '返回';
+        renderList();
+        searchInput.focus();
+    }
+
+    function enterWrite() {
+        mode = 'write';
+        query = '';
+        searchInput.value = '';
+        pageTitle.hidden = false;
+        searchWrap.hidden = true;
+        writeHint.hidden = false;
+        writeArea.hidden = false;
+        todoList.hidden = true;
+        saveBtn.textContent = '保存';
+        recordBtn.textContent = '记录';
+        textarea.value = serializeTasks();
+        setTip('已保存');
+        textarea.focus();
+    }
+
+    textarea.addEventListener('input', function () {
+        syncFromText();
+    });
+
+    textarea.addEventListener('blur', function () {
+        if (mode === 'write') textarea.value = serializeTasks();
+    });
+
+    searchInput.addEventListener('input', function () {
+        query = searchInput.value;
+        renderList();
+    });
+
+    searchInput.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') {
+            searchInput.value = '';
+            query = '';
+            renderList();
+        }
+    });
+
+    saveBtn.addEventListener('click', function () {
+        if (mode === 'write') {
+            syncFromText();
+            textarea.value = serializeTasks();
+            setTip('已保存');
+        } else {
+            exportJson();
+        }
+    });
+
+    clearBtn.addEventListener('click', function () {
+        if (tasks.length && !window.confirm('确定要清除全部待办吗？')) return;
+        tasks = [];
+        textarea.value = '';
+        persist();
+        if (mode === 'record') {
+            query = '';
+            searchInput.value = '';
+            renderList();
+        } else {
+            setTip('已清除');
+        }
+    });
+
+    recordBtn.addEventListener('click', function () {
+        if (mode === 'write') enterRecord();
+        else enterWrite();
+    });
+
+    var loaded = readStore();
+    if (loaded === null) {
+        tasks = migrateLegacy();
+        persist();
+    } else {
+        tasks = loaded;
+    }
+
+    textarea.value = serializeTasks();
+    setTip('已保存');
+})();
+</script>
+</body>
 </html>
