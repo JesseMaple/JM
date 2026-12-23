@@ -60,6 +60,7 @@ import javafx.stage.Popup;
 import javafx.util.Duration;
 
 import java.io.File;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.Writer;
 import java.nio.charset.StandardCharsets;
@@ -67,6 +68,7 @@ import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 
 public class App extends Application {
 
@@ -174,7 +176,7 @@ public class App extends Application {
         VBox.setVgrow(table, Priority.ALWAYS);
 
         addBtn.setOnAction(e -> showAddDialog());
-        importBtn.setOnAction(e -> importJson());
+        importBtn.setOnAction(e -> importContactsFile());
         exportBtn.setOnAction(e -> showExportMenu(exportBtn));
         deleteBtn.setOnAction(e -> {
             Contact selected = table.getSelectionModel().getSelectedItem();
@@ -401,7 +403,7 @@ public class App extends Application {
 
         VBox items = new VBox(2);
         items.getStyleClass().add("export-items");
-        // 目前只支持 JSON；以后继续在这里加格式按钮即可
+        // 导出格式：JSON、vCard (.vcf)
         Button jsonItem = new Button("JSON");
         jsonItem.getStyleClass().add("export-item");
         jsonItem.setMaxWidth(Double.MAX_VALUE);
@@ -411,6 +413,16 @@ public class App extends Application {
             exportJson();
         });
         items.getChildren().add(jsonItem);
+
+        Button vcardItem = new Button("vCard (.vcf)");
+        vcardItem.getStyleClass().add("export-item");
+        vcardItem.setMaxWidth(Double.MAX_VALUE);
+        vcardItem.setAlignment(Pos.CENTER_LEFT);
+        vcardItem.setOnAction(e -> {
+            popup.hide();
+            exportVCard();
+        });
+        items.getChildren().add(vcardItem);
 
         ScrollPane scroll = new ScrollPane(items);
         scroll.getStyleClass().add("export-scroll");
@@ -458,16 +470,115 @@ public class App extends Application {
         }
     }
 
-    /* ===================== JSON 导入 ===================== */
+    /* ===================== vCard 导出 ===================== */
 
-    private void importJson() {
+    private void exportVCard() {
+        FileChooser chooser = new FileChooser();
+        chooser.setTitle("导出联系人");
+        chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("vCard 文件 (*.vcf)", "*.vcf"));
+        chooser.setInitialFileName("contacts-export.vcf");
+        File file = chooser.showSaveDialog(primaryStage);
+        if (file == null) return;
+        if (!file.getName().toLowerCase(Locale.ROOT).endsWith(".vcf")) {
+            file = new File(file.getParentFile(), file.getName() + ".vcf");
+        }
+        StringBuilder vcf = new StringBuilder();
+        for (Contact contact : service.getContacts()) {
+            appendVCard(vcf, contact);
+        }
+        try (Writer writer = Files.newBufferedWriter(file.toPath(), StandardCharsets.UTF_8)) {
+            writer.write(vcf.toString());
+            Alert info = new Alert(Alert.AlertType.INFORMATION, "已导出到：\n" + file.getAbsolutePath());
+            styleDialog(info);
+            info.showAndWait();
+        } catch (IOException ex) {
+            Alert error = new Alert(Alert.AlertType.ERROR, "导出失败：" + ex.getMessage());
+            styleDialog(error);
+            error.showAndWait();
+        }
+    }
+
+    private static void appendVCard(StringBuilder sb, Contact contact) {
+        String name = contact.name() == null ? "" : contact.name();
+        sb.append("BEGIN:VCARD\r\n");
+        sb.append("VERSION:3.0\r\n");
+        appendVCardLine(sb, "FN:" + escapeVCard(name));
+        appendVCardLine(sb, "N:;" + escapeVCard(name) + ";;;");
+        if (!contact.gender().isBlank()) {
+            appendVCardLine(sb, "X-GENDER:" + escapeVCard(contact.gender()));
+        }
+        for (String number : contact.numbers()) {
+            if (!number.isBlank()) appendVCardLine(sb, "TEL;TYPE=CELL:" + escapeVCard(number));
+        }
+        for (String email : contact.emails()) {
+            if (!email.isBlank()) appendVCardLine(sb, "EMAIL;TYPE=INTERNET:" + escapeVCard(email));
+        }
+        for (String address : contact.addresses()) {
+            if (!address.isBlank()) {
+                appendVCardLine(sb, "ADR;TYPE=HOME:;;" + escapeVCard(address) + ";;;;");
+            }
+        }
+        if (!contact.tags().isEmpty()) {
+            List<String> escapedTags = new ArrayList<>();
+            for (String tag : contact.tags()) {
+                if (!tag.isBlank()) escapedTags.add(escapeVCard(tag));
+            }
+            if (!escapedTags.isEmpty()) {
+                appendVCardLine(sb, "CATEGORIES:" + String.join(",", escapedTags));
+            }
+        }
+        sb.append("END:VCARD\r\n");
+    }
+
+    private static String escapeVCard(String value) {
+        if (value == null) return "";
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            switch (c) {
+                case '\\': out.append("\\\\"); break;
+                case ',': out.append("\\,"); break;
+                case ';': out.append("\\;"); break;
+                case '\n': out.append("\\n"); break;
+                case '\r': break;
+                default: out.append(c);
+            }
+        }
+        return out.toString();
+    }
+
+    /** 按 vCard 规范折行，避免太长的行让某些导入器出问题。 */
+    private static void appendVCardLine(StringBuilder sb, String line) {
+        final int limit = 75;
+        if (line.length() <= limit) {
+            sb.append(line).append("\r\n");
+            return;
+        }
+        sb.append(line, 0, limit).append("\r\n");
+        int i = limit;
+        while (i < line.length()) {
+            int end = Math.min(i + limit - 1, line.length());
+            sb.append(' ').append(line, i, end).append("\r\n");
+            i = end;
+        }
+    }
+
+    /* ===================== 导入（JSON / vCard） ===================== */
+
+    private void importContactsFile() {
         FileChooser chooser = new FileChooser();
         chooser.setTitle("导入联系人");
-        chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("JSON 文件 (*.json)", "*.json"));
+        chooser.getExtensionFilters().addAll(
+                new FileChooser.ExtensionFilter("联系人文件 (*.json, *.vcf)", "*.json", "*.vcf"),
+                new FileChooser.ExtensionFilter("JSON 文件 (*.json)", "*.json"),
+                new FileChooser.ExtensionFilter("vCard 文件 (*.vcf)", "*.vcf"));
         File file = chooser.showOpenDialog(primaryStage);
         if (file == null) return;
 
-        if (!file.getName().toLowerCase().endsWith(".json")) {
+        String lowerName = file.getName().toLowerCase(Locale.ROOT);
+        boolean isJson = lowerName.endsWith(".json");
+        boolean isVcard = lowerName.endsWith(".vcf");
+        if (!isJson && !isVcard) {
             showImportWarning();
             return;
         }
@@ -482,7 +593,7 @@ public class App extends Application {
             return;
         }
 
-        List<Contact> imported = parseImportJson(text);
+        List<Contact> imported = isJson ? parseImportJson(text) : parseVCard(text);
         if (imported == null) {
             showImportWarning();
             return;
@@ -497,7 +608,7 @@ public class App extends Application {
     }
 
     private void showImportWarning() {
-        Alert warning = new Alert(Alert.AlertType.WARNING, "文件内容格式不符，请选择有效的联系人 JSON 文件。");
+        Alert warning = new Alert(Alert.AlertType.WARNING, "文件内容格式不符，请选择有效的联系人 JSON 或 vCard 文件。");
         styleDialog(warning);
         warning.showAndWait();
     }
@@ -567,6 +678,218 @@ public class App extends Application {
             if (!value.isEmpty()) list.add(value);
         }
         return list;
+    }
+
+    /* ===================== vCard 解析 ===================== */
+
+    /** 解析 vCard 文件；没有完整卡片或缺少姓名时返回 null。支持 vCard 2.1 的 QP 中文编码。 */
+    private static List<Contact> parseVCard(String text) {
+        if (text == null || text.isBlank()) return null;
+        String normalized = text.replace("\r\n", "\n").replace('\r', '\n');
+        // quoted-printable 软换行（行末 = 表示下一行继续）
+        normalized = normalized.replaceAll("=\\n", "");
+
+        List<String> lines = new ArrayList<>();
+        for (String raw : normalized.split("\n", -1)) {
+            if (raw.isEmpty()) continue;
+            if ((raw.startsWith(" ") || raw.startsWith("\t")) && !lines.isEmpty()) {
+                int last = lines.size() - 1;
+                lines.set(last, lines.get(last) + raw.substring(1));
+            } else {
+                lines.add(raw);
+            }
+        }
+
+        List<Contact> result = new ArrayList<>();
+        boolean inCard = false;
+        boolean sawCard = false;
+        String fn = "";
+        String nValue = "";
+        String gender = "";
+        LinkedHashSet<String> numbers = new LinkedHashSet<>();
+        LinkedHashSet<String> addresses = new LinkedHashSet<>();
+        LinkedHashSet<String> emails = new LinkedHashSet<>();
+        LinkedHashSet<String> tags = new LinkedHashSet<>();
+
+        for (String rawLine : lines) {
+            String line = rawLine.trim();
+            if (line.isEmpty()) continue;
+            String upper = line.toUpperCase(Locale.ROOT);
+            if (upper.equals("BEGIN:VCARD")) {
+                if (inCard) return null;
+                inCard = true;
+                sawCard = true;
+                fn = "";
+                nValue = "";
+                gender = "";
+                numbers.clear();
+                addresses.clear();
+                emails.clear();
+                tags.clear();
+                continue;
+            }
+            if (upper.equals("END:VCARD")) {
+                if (!inCard) return null;
+                String name = !fn.isBlank() ? fn : nameFromN(nValue);
+                if (name == null || name.isBlank()) return null;
+                result.add(new Contact(name, gender,
+                        new ArrayList<>(numbers),
+                        new ArrayList<>(addresses),
+                        new ArrayList<>(emails),
+                        new ArrayList<>(tags)));
+                inCard = false;
+                continue;
+            }
+            if (!inCard) continue;
+
+            int colon = line.indexOf(':');
+            if (colon < 0) continue;
+            String head = line.substring(0, colon);
+            String rawValue = line.substring(colon + 1);
+            String prop = head.split(";")[0].trim().toUpperCase(Locale.ROOT);
+            int dot = prop.lastIndexOf('.');
+            if (dot >= 0) prop = prop.substring(dot + 1);
+            boolean quotedPrintable = head.toUpperCase(Locale.ROOT).contains("ENCODING=QUOTED-PRINTABLE");
+            String value = quotedPrintable ? decodeQuotedPrintable(rawValue) : rawValue;
+
+            switch (prop) {
+                case "FN":
+                    fn = unescapeVCard(value).trim();
+                    break;
+                case "N":
+                    nValue = value;
+                    break;
+                case "TEL": {
+                    String v = unescapeVCard(value).trim();
+                    if (!v.isEmpty()) numbers.add(v);
+                    break;
+                }
+                case "EMAIL": {
+                    String v = unescapeVCard(value).trim();
+                    if (!v.isEmpty()) emails.add(v);
+                    break;
+                }
+                case "ADR": {
+                    String v = parseVCardAddress(value);
+                    if (!v.isEmpty()) addresses.add(v);
+                    break;
+                }
+                case "CATEGORIES": {
+                    for (String part : splitVCardEscaped(value, ',')) {
+                        String t = unescapeVCard(part).trim();
+                        if (!t.isEmpty()) tags.add(t);
+                    }
+                    break;
+                }
+                case "X-GENDER":
+                case "GENDER": {
+                    String g = unescapeVCard(value).trim();
+                    if (!g.isEmpty()) {
+                        if (g.equalsIgnoreCase("M")) g = "男";
+                        else if (g.equalsIgnoreCase("F")) g = "女";
+                        gender = g;
+                    }
+                    break;
+                }
+                default:
+                    break;
+            }
+        }
+        if (inCard || !sawCard || result.isEmpty()) return null;
+        return result;
+    }
+
+    private static String nameFromN(String raw) {
+        StringBuilder out = new StringBuilder();
+        for (String part : splitVCardEscaped(raw == null ? "" : raw, ';')) {
+            String value = unescapeVCard(part).trim();
+            if (!value.isEmpty()) out.append(value);
+        }
+        return out.toString().trim();
+    }
+
+    private static String parseVCardAddress(String raw) {
+        StringBuilder out = new StringBuilder();
+        for (String part : splitVCardEscaped(raw == null ? "" : raw, ';')) {
+            String value = unescapeVCard(part).trim();
+            if (!value.isEmpty()) {
+                if (out.length() > 0) out.append(' ');
+                out.append(value);
+            }
+        }
+        return out.toString().trim();
+    }
+
+    private static List<String> splitVCardEscaped(String s, char delimiter) {
+        List<String> out = new ArrayList<>();
+        StringBuilder current = new StringBuilder();
+        boolean escaping = false;
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (escaping) {
+                current.append('\\').append(c);
+                escaping = false;
+            } else if (c == '\\') {
+                escaping = true;
+            } else if (c == delimiter) {
+                out.add(current.toString());
+                current.setLength(0);
+            } else {
+                current.append(c);
+            }
+        }
+        if (escaping) current.append('\\');
+        out.add(current.toString());
+        return out;
+    }
+
+    private static String unescapeVCard(String value) {
+        if (value == null) return "";
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            if (c == '\\' && i + 1 < value.length()) {
+                char next = value.charAt(++i);
+                if (next == 'n' || next == 'N') out.append('\n');
+                else out.append(next);
+            } else {
+                out.append(c);
+            }
+        }
+        return out.toString();
+    }
+
+    private static String decodeQuotedPrintable(String value) {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            if (c == '=') {
+                if (i + 2 < value.length() && isHex(value.charAt(i + 1)) && isHex(value.charAt(i + 2))) {
+                    out.write((hexValue(value.charAt(i + 1)) << 4) | hexValue(value.charAt(i + 2)));
+                    i += 2;
+                } else if (i == value.length() - 1) {
+                    // 行末软换行符，忽略
+                } else {
+                    out.write('=');
+                }
+            } else if (c < 0x80) {
+                out.write(c);
+            } else {
+                byte[] bytes = String.valueOf(c).getBytes(StandardCharsets.UTF_8);
+                out.write(bytes, 0, bytes.length);
+            }
+        }
+        return new String(out.toByteArray(), StandardCharsets.UTF_8);
+    }
+
+    private static boolean isHex(char c) {
+        return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+    }
+
+    private static int hexValue(char c) {
+        if (c >= '0' && c <= '9') return c - '0';
+        if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+        return c - 'A' + 10;
     }
 
     /* ===================== 右键菜单 / 删除确认 ===================== */
