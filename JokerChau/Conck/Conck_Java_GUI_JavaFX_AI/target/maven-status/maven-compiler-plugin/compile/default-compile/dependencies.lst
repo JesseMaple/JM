@@ -1,9 +1,0 @@
-classpath:D:\TempArea\maven-repository\org\openjfx\javafx-controls\21.0.2\javafx-controls-21.0.2.jar	306:1793007780375
-classpath:D:\TempArea\maven-repository\org\openjfx\javafx-graphics\21.0.2\javafx-graphics-21.0.2.jar	306:1793007780596
-classpath:D:\TempArea\maven-repository\org\openjfx\javafx-base\21.0.2\javafx-base-21.0.2.jar	302:1793007780938
-modulepath:D:\TempArea\maven-repository\org\openjfx\javafx-controls\21.0.2\javafx-controls-21.0.2-win.jar	2585130:1793007781687
-modulepath:D:\TempArea\maven-repository\org\openjfx\javafx-graphics\21.0.2\javafx-graphics-21.0.2-win.jar	5940144:1793009752815
-modulepath:D:\TempArea\maven-repository\org\openjfx\javafx-base\21.0.2\javafx-base-21.0.2-win.jar	753984:1793007781720
-modulepath:D:\TempArea\maven-repository\com\google\code\gson\gson\2.11.0\gson-2.11.0.jar	298435:1793007781232
-modulepath:D:\TempArea\maven-repository\com\google\errorprone\error_prone_annotations\2.27.0\error_prone_annotations-2.27.0.jar	19370:1793007781457
-modulepath:D:\TempArea\maven-repository\com\belerweb\pinyin4j\2.5.1\pinyin4j-2.5.1.jar	323843:1798039702753
