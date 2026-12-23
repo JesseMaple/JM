@@ -11,6 +11,7 @@ WebTool 是一个自用的本地 HTML 工具箱：把常用的网站链接、待
 | `LiveToday.html` | “今日事” | 目标小记整合页：待办输入、标签、记录视图、搜索、勾选完成、删除确认、导出 JSON |
 | `pomodoro.html` | 番茄钟 | 专注 / 短休息 / 长休息、开始暂停、重置、跳过、完成计数、提示音、时长设置 |
 | `random.html` | 随机选择器 | 每行一个候选、抽一个或多个、允许重复、滚动动画、最近记录、本地保存 |
+| `markdown.html` | Markdown 预览 | 左右分栏实时预览，支持常用语法、自动保存、导入 `.md`、复制、导出 HTML |
 
 ### 首页：`index.html`
 
@@ -60,6 +61,15 @@ WebTool 是一个自用的本地 HTML 工具箱：把常用的网站链接、待
 - `Ctrl + Enter` 也可触发抽取；
 - 候选项、设置和记录保存在 `localStorage`（`randomChooser.v1`）。
 
+### Markdown 预览：`markdown.html`
+
+- 左边写 Markdown，右边实时渲染预览；
+- 支持标题、粗体/斜体/删除线、行内代码与代码块、引用、无序/有序列表、任务列表、表格、链接、图片、分隔线；
+- 支持把 `.md` / `.txt` 文件拖入编辑区，或通过“打开 .md”按钮载入；
+- 草稿自动保存到 `localStorage`（`markdownDraft.v1`）；
+- 工具栏提供复制 Markdown、导出 HTML、清空；`Ctrl + S` 也可导出 HTML；
+- 支持基本防 XSS：原始 HTML 会被转义，非 http/https/mailto 等协议链接不生成可点击地址。
+
 ### 通用计算器按钮
 
 浏览器不能直接启动本地 exe，因此 `cal.html` 里的“通用计算器”按钮通过本机小服务启动同目录的 `Calculator.exe`：
@@ -92,5 +102,6 @@ WebTool 是一个自用的本地 HTML 工具箱：把常用的网站链接、待
 | 番茄钟设置 | `pomodoroSettings.v1` |
 | 番茄钟今日完成数 | `pomodoroStats.v1` |
 | 随机选择器 | `randomChooser.v1` |
+| Markdown 草稿 | `markdownDraft.v1` |
 
 不同浏览器或清空站点数据会导致记录丢失；需要备份“今日事”时，可在记录视图点击“导出”保存 JSON 文件。

@@ -1,0 +1,818 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Markdown 预览 · 工具箱</title>
+<style>
+    /* ================= 变量（与 index.html 保持一致） ================= */
+    :root {
+        --primary: #0689ee;
+        --primary-ink: #045cad;
+        --gold: #d4a141;
+        --gold-ink: #8f6112;
+        --ink: #22303d;
+        --muted: #68798a;
+        --glass: rgba(255, 255, 255, .60);
+        --glass-border: rgba(255, 255, 255, .78);
+        --radius: 15px;
+        --shadow: 0 10px 30px rgba(23, 56, 92, .08);
+    }
+
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+
+    body {
+        margin: 0;
+        min-height: 100vh;
+        padding: 26px clamp(14px, 3vw, 28px) 40px;
+        font-family: "Microsoft YaHei", "PingFang SC", "Helvetica Neue", system-ui, sans-serif;
+        color: var(--ink);
+        line-height: 1.6;
+        -webkit-font-smoothing: antialiased;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 14px;
+        background:
+            radial-gradient(1100px 700px at 8% -12%, #d9ecff 0%, rgba(217, 236, 255, 0) 62%),
+            radial-gradient(900px 620px at 96% -6%, #ffe9c9 0%, rgba(255, 233, 201, 0) 58%),
+            radial-gradient(900px 700px at 42% 118%, #e7eefc 0%, rgba(231, 238, 252, 0) 60%),
+            linear-gradient(180deg, #f7fafd 0%, #eef3f9 100%);
+        background-attachment: fixed;
+    }
+
+    .bg-blobs { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+    .blob { position: absolute; border-radius: 50%; filter: blur(70px); opacity: .55; }
+    .blob-a { width: 460px; height: 460px; left: -140px; top: -120px; background: #9fd0ff; }
+    .blob-b { width: 420px; height: 420px; right: -120px; top: 26%; background: #ffd9a3; }
+
+    :focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 6px; }
+
+    .glass {
+        background: var(--glass);
+        -webkit-backdrop-filter: blur(16px) saturate(160%);
+        backdrop-filter: blur(16px) saturate(160%);
+        border: 1px solid var(--glass-border);
+        border-radius: var(--radius);
+        box-shadow: var(--shadow), inset 0 1px 0 rgba(255, 255, 255, .85);
+    }
+
+    @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+        .glass { background: rgba(255, 255, 255, .92); }
+    }
+
+    .topline {
+        width: 100%;
+        max-width: 1120px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 0 4px;
+    }
+
+    .brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-size: .82rem;
+        color: var(--primary-ink);
+        font-weight: 600;
+        letter-spacing: .04em;
+    }
+
+    .logo-dot {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: var(--primary);
+        box-shadow: 0 0 0 4px rgba(6, 137, 238, .15);
+    }
+
+    .back-link {
+        color: var(--muted);
+        text-decoration: none;
+        font-size: .78rem;
+        padding: 5px 12px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, .5);
+        border: 1px solid rgba(255, 255, 255, .8);
+        transition: color .18s, background .18s, border-color .18s;
+    }
+
+    .back-link:hover {
+        color: var(--primary-ink);
+        background: rgba(255, 255, 255, .85);
+        border-color: rgba(6, 137, 238, .3);
+    }
+
+    .md-panel {
+        width: 100%;
+        max-width: 1120px;
+        padding: 22px 24px 18px;
+    }
+
+    .panel-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+        margin-bottom: 12px;
+    }
+
+    .panel-title-wrap { display: flex; align-items: center; gap: 12px; }
+
+    .panel-title {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin: 0;
+        font-size: 1.25rem;
+        letter-spacing: .03em;
+        color: var(--primary-ink);
+    }
+
+    .panel-title::before {
+        content: "";
+        width: 4px;
+        height: 20px;
+        border-radius: 2px;
+        background: linear-gradient(180deg, var(--primary), #63b8ff);
+        flex: 0 0 auto;
+    }
+
+    .stats {
+        padding: 2px 10px;
+        border-radius: 999px;
+        background: rgba(6, 137, 238, .08);
+        border: 1px solid rgba(6, 137, 238, .16);
+        color: var(--muted);
+        font-size: .72rem;
+        white-space: nowrap;
+    }
+
+    .toolbar {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+
+    .btn {
+        padding: 6px 13px;
+        border-radius: 9px;
+        border: 1px solid rgba(6, 137, 238, .2);
+        background: rgba(255, 255, 255, .62);
+        color: var(--primary-ink);
+        font-family: inherit;
+        font-size: .78rem;
+        font-weight: 600;
+        cursor: pointer;
+        transition: background .18s, border-color .18s, box-shadow .18s, transform .15s;
+    }
+
+    .btn:hover {
+        background: rgba(255, 255, 255, .95);
+        border-color: rgba(6, 137, 238, .42);
+        box-shadow: 0 4px 12px rgba(6, 137, 238, .1);
+        transform: translateY(-1px);
+    }
+
+    .btn:active { transform: translateY(0) scale(.97); }
+
+    .btn-primary {
+        color: #fff;
+        border-color: transparent;
+        background: linear-gradient(135deg, var(--primary), #3aa7ff);
+        box-shadow: 0 4px 12px rgba(6, 137, 238, .22);
+    }
+
+    .btn-primary:hover { background: linear-gradient(135deg, var(--primary), #59b4ff); }
+
+    .btn-danger { color: #c0392b; border-color: rgba(255, 107, 107, .3); background: rgba(255, 107, 107, .09); }
+
+    .file-btn { position: relative; overflow: hidden; display: inline-flex; align-items: center; }
+    .file-btn input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+    .file-btn:focus-within { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+    .md-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 14px;
+        height: min(68vh, 640px);
+        min-height: 380px;
+    }
+
+    .pane {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        border-radius: 13px;
+        overflow: hidden;
+        border: 1px solid rgba(255, 255, 255, .88);
+        background: rgba(255, 255, 255, .48);
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, .65);
+    }
+
+    .pane-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex: 0 0 auto;
+        padding: 8px 14px;
+        font-size: .74rem;
+        font-weight: 600;
+        letter-spacing: .06em;
+        color: var(--muted);
+        background: rgba(255, 255, 255, .4);
+        border-bottom: 1px solid rgba(0, 0, 0, .05);
+    }
+
+    .pane-head .hint { font-weight: 400; letter-spacing: 0; color: #93a3b3; }
+
+    #markdownInput {
+        flex: 1;
+        width: 100%;
+        min-height: 0;
+        padding: 14px 16px;
+        border: none;
+        outline: none;
+        resize: none;
+        background: transparent;
+        color: var(--ink);
+        font-family: "Cascadia Code", "Consolas", "Courier New", "Microsoft YaHei", monospace;
+        font-size: .88rem;
+        line-height: 1.75;
+        tab-size: 4;
+    }
+
+    #markdownInput::placeholder { color: #a8b5c2; }
+
+    #markdownInput:focus { background: rgba(255, 255, 255, .45); }
+
+    .preview {
+        flex: 1;
+        min-height: 0;
+        overflow: auto;
+        padding: 14px 18px 20px;
+        background: rgba(255, 255, 255, .55);
+        font-size: .9rem;
+        line-height: 1.75;
+        word-break: break-word;
+        scrollbar-width: thin;
+    }
+
+    .preview-empty {
+        padding: 52px 12px;
+        text-align: center;
+        color: #a8b5c2;
+        font-size: .84rem;
+    }
+
+    /* ================= Markdown 正文样式 ================= */
+    .preview h1, .preview h2, .preview h3,
+    .preview h4, .preview h5, .preview h6 {
+        margin: 1.1em 0 .55em;
+        line-height: 1.35;
+        color: var(--primary-ink);
+        font-weight: 700;
+    }
+
+    .preview h1:first-child, .preview h2:first-child, .preview h3:first-child { margin-top: .2em; }
+    .preview h1 { font-size: 1.55rem; padding-bottom: .28em; border-bottom: 1px solid rgba(6, 137, 238, .16); }
+    .preview h2 { font-size: 1.28rem; padding-bottom: .2em; border-bottom: 1px solid rgba(6, 137, 238, .12); }
+    .preview h3 { font-size: 1.08rem; }
+    .preview h4 { font-size: .98rem; }
+    .preview h5, .preview h6 { font-size: .9rem; color: var(--muted); }
+
+    .preview p { margin: 0 0 .85em; }
+    .preview a { color: var(--primary-ink); text-decoration: underline; text-underline-offset: 2px; }
+    .preview a:hover { color: var(--primary); }
+    .preview strong { font-weight: 700; color: #172631; }
+    .preview del { color: var(--muted); }
+    .preview hr { border: none; border-top: 1px dashed rgba(0, 0, 0, .16); margin: 1.1em 0; }
+
+    .preview code {
+        padding: 1px 5px;
+        border-radius: 5px;
+        background: rgba(6, 137, 238, .09);
+        color: #b04a00;
+        font-family: "Cascadia Code", "Consolas", "Courier New", monospace;
+        font-size: .85em;
+    }
+
+    .preview pre {
+        margin: 0 0 .9em;
+        padding: 12px 14px;
+        border-radius: 10px;
+        background: rgba(25, 43, 62, .92);
+        color: #e7eef6;
+        overflow: auto;
+        line-height: 1.6;
+        font-size: .82rem;
+    }
+
+    .preview pre code {
+        padding: 0;
+        background: transparent;
+        color: inherit;
+        font-size: inherit;
+        white-space: pre;
+    }
+
+    .preview blockquote {
+        margin: 0 0 .9em;
+        padding: 6px 14px;
+        border-left: 3px solid var(--gold);
+        border-radius: 0 8px 8px 0;
+        background: rgba(212, 161, 65, .08);
+        color: var(--muted);
+    }
+
+    .preview blockquote p:last-child { margin-bottom: 0; }
+
+    .preview ul, .preview ol { margin: 0 0 .9em; padding-left: 1.55em; }
+    .preview li { margin: .18em 0; }
+    .preview li.task-item { list-style: none; margin-left: -1.35em; }
+    .preview li.task-item input { margin-right: 6px; vertical-align: -1px; accent-color: var(--primary); }
+
+    .preview table {
+        display: block;
+        max-width: 100%;
+        overflow-x: auto;
+        margin: 0 0 .9em;
+        border-collapse: collapse;
+        font-size: .84rem;
+    }
+
+    .preview th, .preview td { padding: 6px 10px; border: 1px solid rgba(0, 0, 0, .1); text-align: left; }
+    .preview th { background: rgba(6, 137, 238, .1); color: var(--primary-ink); font-weight: 600; white-space: nowrap; }
+    .preview tr:nth-child(even) td { background: rgba(255, 255, 255, .35); }
+
+    .preview img { max-width: 100%; height: auto; border-radius: 8px; }
+
+    .bottom-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        flex-wrap: wrap;
+        margin-top: 10px;
+        font-size: .76rem;
+        color: var(--muted);
+    }
+
+    .status { min-height: 1.4em; }
+
+    @media (max-width: 760px) {
+        .md-grid { grid-template-columns: 1fr; height: auto; }
+        .pane { min-height: 260px; }
+        #markdownInput { height: 240px; }
+        .preview { max-height: 380px; }
+    }
+
+    @media (max-width: 420px) {
+        body { padding: 16px 10px 30px; }
+        .md-panel { padding: 18px 14px 14px; }
+        .panel-title { font-size: 1.1rem; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        * { transition: none !important; animation: none !important; }
+    }
+</style>
+</head>
+<body>
+<div class="bg-blobs" aria-hidden="true">
+    <span class="blob blob-a"></span>
+    <span class="blob blob-b"></span>
+</div>
+
+<div class="topline">
+    <div class="brand">
+        <span class="logo-dot" aria-hidden="true"></span>
+        <span>工具箱 · Markdown 预览</span>
+    </div>
+    <a class="back-link" href="index.html">← 返回工具箱</a>
+</div>
+
+<main class="md-panel glass">
+    <div class="panel-head">
+        <div class="panel-title-wrap">
+            <h1 class="panel-title">Markdown 预览</h1>
+            <span class="stats" id="stats">0 字符 · 0 行</span>
+        </div>
+        <div class="toolbar">
+            <label class="btn file-btn">打开 .md
+                <input id="fileInput" type="file" accept=".md,.markdown,.txt,text/markdown,text/plain">
+            </label>
+            <button id="copyBtn" class="btn btn-primary" type="button">复制 Markdown</button>
+            <button id="exportBtn" class="btn" type="button">导出 HTML</button>
+            <button id="clearBtn" class="btn btn-danger" type="button">清空</button>
+        </div>
+    </div>
+
+    <div class="md-grid">
+        <section class="pane">
+            <div class="pane-head">
+                <span>Markdown 输入</span>
+                <span class="hint">也可以把 .md 文件拖到这里</span>
+            </div>
+            <textarea id="markdownInput" spellcheck="false" aria-label="Markdown 输入"
+                      placeholder="在这里写 Markdown，右边实时预览。&#10;&#10;支持：# 标题、**粗体**、*斜体*、~~删除线~~、`行内代码`、代码块、引用、列表、任务列表、表格、链接、图片……"></textarea>
+        </section>
+
+        <section class="pane">
+            <div class="pane-head">
+                <span>预览</span>
+                <span class="hint" id="fileName">未打开文件</span>
+            </div>
+            <div class="preview" id="preview"></div>
+        </section>
+    </div>
+
+    <div class="bottom-bar">
+        <span class="status" id="statusText" role="status">修改会自动保存到本机浏览器</span>
+        <span>支持 Ctrl + S 导出 HTML</span>
+    </div>
+</main>
+
+<script>
+(function () {
+    'use strict';
+
+    var STORAGE_KEY = 'markdownDraft.v1';
+    var MAX_SIZE = 5 * 1024 * 1024; // 5MB
+
+    var textarea = document.getElementById('markdownInput');
+    var preview = document.getElementById('preview');
+    var stats = document.getElementById('stats');
+    var statusText = document.getElementById('statusText');
+    var fileName = document.getElementById('fileName');
+    var fileInput = document.getElementById('fileInput');
+    var copyBtn = document.getElementById('copyBtn');
+    var exportBtn = document.getElementById('exportBtn');
+    var clearBtn = document.getElementById('clearBtn');
+
+    /* ================= Markdown 解析 ================= */
+    function escapeHtml(text) {
+        return String(text)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function safeUrl(url) {
+        var u = String(url || '').trim();
+        if (/^(https?:|mailto:)/i.test(u)) return u;
+        if (u.charAt(0) === '#' || u.charAt(0) === '/') return u;
+        if (!/^[a-z][a-z0-9+.-]*:/i.test(u)) return u;
+        return '#';
+    }
+
+    function parseMarkdown(source) {
+        var blocks = [];
+
+        function inline(raw) {
+            var stashes = [];
+            var s = String(raw == null ? '' : raw);
+
+            s = s.replace(/`([^`\n]+)`/g, function (m, code) {
+                stashes.push('<code>' + escapeHtml(code) + '</code>');
+                return '\u0001I' + (stashes.length - 1) + '\u0001';
+            });
+
+            s = escapeHtml(s);
+
+            s = s.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, function (m, alt, url) {
+                stashes.push('<img src="' + safeUrl(url) + '" alt="' + alt + '" loading="lazy">');
+                return '\u0001I' + (stashes.length - 1) + '\u0001';
+            });
+
+            s = s.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, function (m, label, url) {
+                stashes.push('<a href="' + safeUrl(url) + '" target="_blank" rel="noopener">' + label + '</a>');
+                return '\u0001I' + (stashes.length - 1) + '\u0001';
+            });
+
+            s = s.replace(/\*\*\*([^\n*]+?)\*\*\*/g, '<strong><em>$1</em></strong>');
+            s = s.replace(/\*\*([^\n*]+?)\*\*/g, '<strong>$1</strong>');
+            s = s.replace(/__([^\n_]+?)__/g, '<strong>$1</strong>');
+            s = s.replace(/\*([^*\n]+?)\*/g, '<em>$1</em>');
+            s = s.replace(/(^|[^\w])_([^_\n]+?)_(?=$|[^\w])/g, '$1<em>$2</em>');
+            s = s.replace(/~~([^~\n]+?)~~/g, '<del>$1</del>');
+            s = s.replace(/\n/g, '<br>');
+
+            s = s.replace(/\u0001I(\d+)\u0001/g, function (m, index) {
+                return stashes[Number(index)] || '';
+            });
+            return s;
+        }
+
+        var text = String(source == null ? '' : source).replace(/\r\n?/g, '\n');
+
+        // 先取出围栏代码块，避免里面的 Markdown 被解析
+        text = text.replace(/^[ \t]*```([^\n`]*)\n([\s\S]*?)^[ \t]*```[ \t]*$/gm, function (m, lang, code) {
+            var cls = lang.trim() ? ' class="language-' + escapeHtml(lang.trim()) + '"' : '';
+            blocks.push('<pre><code' + cls + '>' + escapeHtml(code.replace(/\n$/, '')) + '</code></pre>');
+            return '\u0001CB' + (blocks.length - 1) + '\u0001';
+        });
+
+        var lines = text.split('\n');
+        var out = [];
+        var i = 0;
+
+        function isTableSep(line) {
+            return /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)+\|?\s*$/.test(line);
+        }
+
+        function splitRow(line) {
+            var row = line.trim();
+            if (row.charAt(0) === '|') row = row.slice(1);
+            if (row.charAt(row.length - 1) === '|') row = row.slice(0, -1);
+            return row.split('|').map(function (cell) {
+                return cell.trim();
+            });
+        }
+
+        function startsBlock(index) {
+            var line = lines[index];
+            if (line == null || /^\s*$/.test(line)) return true;
+            if (/^\u0001CB\d+\u0001$/.test(line)) return true;
+            if (/^\s{0,3}(#{1,6})\s+/.test(line)) return true;
+            if (/^\s{0,3}([-*_])(?:\s*\1){2,}\s*$/.test(line)) return true;
+            if (/^\s{0,3}>/.test(line)) return true;
+            if (/^\s*[-+*]\s+/.test(line) || /^\s*\d+[.)]\s+/.test(line)) return true;
+            if (line.indexOf('|') !== -1 && isTableSep(lines[index + 1] || '')) return true;
+            return false;
+        }
+
+        while (i < lines.length) {
+            var line = lines[i];
+
+            if (/^\s*$/.test(line)) {
+                i++;
+                continue;
+            }
+
+            var codeMatch = line.match(/^\u0001CB(\d+)\u0001$/);
+            if (codeMatch) {
+                out.push(blocks[Number(codeMatch[1])]);
+                i++;
+                continue;
+            }
+
+            var hm = line.match(/^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$/);
+            if (hm) {
+                var level = hm[1].length;
+                out.push('<h' + level + '>' + inline(hm[2]) + '</h' + level + '>');
+                i++;
+                continue;
+            }
+
+            if (/^\s{0,3}([-*_])(?:\s*\1){2,}\s*$/.test(line)) {
+                out.push('<hr>');
+                i++;
+                continue;
+            }
+
+            if (/^\s{0,3}>/.test(line)) {
+                var quoteLines = [];
+                while (i < lines.length && /^\s{0,3}>/.test(lines[i])) {
+                    quoteLines.push(lines[i].replace(/^\s{0,3}>\s?/, ''));
+                    i++;
+                }
+                out.push('<blockquote>' + (parseMarkdown(quoteLines.join('\n')) || '<p></p>') + '</blockquote>');
+                continue;
+            }
+
+            if (line.indexOf('|') !== -1 && isTableSep(lines[i + 1] || '')) {
+                var header = splitRow(line);
+                var sep = splitRow(lines[i + 1]);
+                var aligns = sep.map(function (cell) {
+                    var left = cell.charAt(0) === ':';
+                    var right = cell.charAt(cell.length - 1) === ':';
+                    if (left && right) return 'center';
+                    if (right) return 'right';
+                    if (left) return 'left';
+                    return '';
+                });
+                var table = '<table><thead><tr>';
+                header.forEach(function (cell, idx) {
+                    var al = aligns[idx] ? ' style="text-align:' + aligns[idx] + '"' : '';
+                    table += '<th' + al + '>' + inline(cell) + '</th>';
+                });
+                table += '</tr></thead><tbody>';
+                i += 2;
+                while (i < lines.length && lines[i].trim() !== '' && lines[i].indexOf('|') !== -1) {
+                    var cells = splitRow(lines[i]);
+                    table += '<tr>';
+                    for (var c = 0; c < header.length; c++) {
+                        var al2 = aligns[c] ? ' style="text-align:' + aligns[c] + '"' : '';
+                        table += '<td' + al2 + '>' + inline(cells[c] || '') + '</td>';
+                    }
+                    table += '</tr>';
+                    i++;
+                }
+                table += '</tbody></table>';
+                out.push(table);
+                continue;
+            }
+
+            var ulm = line.match(/^\s*[-+*]\s+(.*)$/);
+            var olm = line.match(/^\s*\d+[.)]\s+(.*)$/);
+            if (ulm || olm) {
+                var ordered = !!olm;
+                var listTag = ordered ? 'ol' : 'ul';
+                var items = [];
+                while (i < lines.length) {
+                    var m = ordered
+                        ? lines[i].match(/^\s*\d+[.)]\s+(.*)$/)
+                        : lines[i].match(/^\s*[-+*]\s+(.*)$/);
+                    if (!m) break;
+                    items.push(m[1]);
+                    i++;
+                }
+                var listHtml = '';
+                items.forEach(function (item) {
+                    var task = item.match(/^\[([ xX])\]\s+(.*)$/);
+                    if (task) {
+                        var checked = task[1].toLowerCase() === 'x' ? ' checked' : '';
+                        listHtml += '<li class="task-item"><input type="checkbox" disabled' + checked + '> ' + inline(task[2]) + '</li>';
+                    } else {
+                        listHtml += '<li>' + inline(item) + '</li>';
+                    }
+                });
+                out.push('<' + listTag + '>' + listHtml + '</' + listTag + '>');
+                continue;
+            }
+
+            var paraLines = [line];
+            i++;
+            while (i < lines.length && !startsBlock(i)) {
+                paraLines.push(lines[i]);
+                i++;
+            }
+            out.push('<p>' + inline(paraLines.join('\n')) + '</p>');
+        }
+
+        return out.join('\n');
+    }
+
+    /* ================= 渲染与状态 ================= */
+    function updateStats() {
+        var value = textarea.value;
+        stats.textContent = value.length + ' 字符 · ' + (value ? value.split('\n').length : 0) + ' 行';
+    }
+
+    function render() {
+        var value = textarea.value;
+        if (!value.trim()) {
+            preview.innerHTML = '<div class="preview-empty">在左边写 Markdown，这里会实时预览</div>';
+        } else {
+            preview.innerHTML = parseMarkdown(value);
+        }
+        updateStats();
+    }
+
+    function saveDraft() {
+        try {
+            window.localStorage.setItem(STORAGE_KEY, textarea.value);
+        } catch (e) {}
+    }
+
+    function setStatus(text) {
+        statusText.textContent = text;
+    }
+
+    textarea.addEventListener('input', function () {
+        render();
+        saveDraft();
+        setStatus('修改会自动保存到本机浏览器');
+    });
+
+    /* ================= 按钮 ================= */
+    copyBtn.addEventListener('click', function () {
+        var text = textarea.value;
+        function fallback() {
+            textarea.focus();
+            textarea.select();
+            try {
+                document.execCommand('copy');
+                setStatus('已复制 Markdown');
+            } catch (e) {
+                setStatus('复制失败，请手动选择复制');
+            }
+        }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).then(function () {
+                setStatus('已复制 Markdown');
+            }).catch(fallback);
+        } else {
+            fallback();
+        }
+    });
+
+    function exportHtml() {
+        var title = (fileName.textContent && fileName.textContent !== '未打开文件')
+            ? fileName.textContent.replace(/\.[^.]+$/, '')
+            : 'Markdown 预览';
+        var css = [
+            'body{margin:0;padding:30px 20px;background:#f7fafd;color:#22303d;font-family:"Microsoft YaHei","PingFang SC",system-ui,sans-serif;line-height:1.75;}',
+            '.doc{max-width:860px;margin:0 auto;background:#fff;padding:28px 34px;border-radius:14px;border:1px solid #e5eef7;box-shadow:0 10px 30px rgba(23,56,92,.08);word-break:break-word;}',
+            'h1,h2,h3,h4,h5,h6{line-height:1.35;color:#045cad;margin:1.1em 0 .55em;} h1:first-child{margin-top:0;}',
+            'h1{font-size:1.6rem;border-bottom:1px solid #d9eaf8;padding-bottom:.25em;} h2{font-size:1.3rem;border-bottom:1px solid #e5f0f9;padding-bottom:.2em;}',
+            'p{margin:0 0 .85em;} a{color:#045cad;} code{background:#eef6fd;padding:1px 5px;border-radius:4px;color:#b04a00;font-family:Consolas,monospace;}',
+            'pre{background:#192b3e;color:#e7eef6;padding:12px 14px;border-radius:9px;overflow:auto;line-height:1.6;} pre code{background:transparent;color:inherit;padding:0;}',
+            'blockquote{margin:0 0 .9em;padding:6px 14px;border-left:3px solid #d4a141;background:#fbf5e8;color:#68798a;}',
+            'ul,ol{margin:0 0 .9em;padding-left:1.5em;} li{margin:.18em 0;} li.task-item{list-style:none;margin-left:-1.3em;}',
+            'table{border-collapse:collapse;margin:0 0 .9em;font-size:.9em;} th,td{border:1px solid #d7e0ea;padding:6px 10px;text-align:left;} th{background:#eaf4fd;color:#045cad;}',
+            'img{max-width:100%;height:auto;border-radius:6px;} hr{border:none;border-top:1px dashed #c9d5e2;margin:1.1em 0;}'
+        ].join('\n');
+        var html = '<!DOCTYPE html>\n<html lang="zh-CN"><head><meta charset="UTF-8">' +
+            '<meta name="viewport" content="width=device-width, initial-scale=1.0">' +
+            '<title>' + escapeHtml(title) + '</title><style>' + css + '</style></head><body>' +
+            '<article class="doc">' + parseMarkdown(textarea.value) + '</article></body></html>';
+        var blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement('a');
+        a.href = url;
+        a.download = title + '.html';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+        setStatus('已导出 HTML');
+    }
+
+    exportBtn.addEventListener('click', exportHtml);
+
+    document.addEventListener('keydown', function (e) {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+            e.preventDefault();
+            exportHtml();
+        }
+    });
+
+    clearBtn.addEventListener('click', function () {
+        if (textarea.value && !window.confirm('确定要清空当前 Markdown 内容吗？')) return;
+        textarea.value = '';
+        fileName.textContent = '未打开文件';
+        render();
+        saveDraft();
+        setStatus('已清空');
+        textarea.focus();
+    });
+
+    function loadFile(file) {
+        if (!file) return;
+        if (file.size > MAX_SIZE) {
+            setStatus('文件超过 5MB，未打开');
+            return;
+        }
+        var reader = new FileReader();
+        reader.onload = function () {
+            textarea.value = String(reader.result || '');
+            fileName.textContent = file.name || '未命名文件';
+            render();
+            saveDraft();
+            setStatus('已打开 ' + file.name);
+        };
+        reader.onerror = function () { setStatus('读取文件失败'); };
+        reader.readAsText(file, 'utf-8');
+    }
+
+    fileInput.addEventListener('change', function () {
+        loadFile(fileInput.files && fileInput.files[0]);
+        fileInput.value = '';
+    });
+
+    textarea.addEventListener('dragover', function (e) {
+        e.preventDefault();
+        textarea.classList.add('dragging');
+    });
+    textarea.addEventListener('dragleave', function () {
+        textarea.classList.remove('dragging');
+    });
+    textarea.addEventListener('drop', function (e) {
+        e.preventDefault();
+        textarea.classList.remove('dragging');
+        var files = e.dataTransfer && e.dataTransfer.files;
+        if (files && files.length) loadFile(files[0]);
+    });
+
+    /* ================= 初始化 ================= */
+    var saved = '';
+    try {
+        saved = window.localStorage.getItem(STORAGE_KEY) || '';
+    } catch (e) {}
+    if (saved) textarea.value = saved;
+    render();
+    setStatus('修改会自动保存到本机浏览器');
+})();
+</script>
+</body>
+</html>
