@@ -10,5 +10,7 @@
 
 | 项目 | 现状 |
 | :---: | :---: |
-| Calculator_C_Console_JCBase | 已完结 |
-| Conck_Java_GUI_JavaFX | 已完结 |
+| Calculator | 已完结 |
+| Conck | 已完结 |
+| HTMLTools_AI | 已完结 |
+| GuessNumber | 已完结 |

@@ -17,4 +17,4 @@
 | GuessNumber | [点击查看](JesseMaple/GuessNumber/README.md) |
 
 **提示**
-*Conck*、*HTMLTools_AI*和*Calculator*已基本完结
+*Conck*、*HTMLTools_AI*和*Calculator*、*GuessNumber*已基本完结
