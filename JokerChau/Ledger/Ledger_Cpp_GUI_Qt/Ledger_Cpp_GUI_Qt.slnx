@@ -1,0 +1,6 @@
+<Solution>
+  <Configurations>
+    <Platform Name="x64" />
+  </Configurations>
+  <Project Path="Ledger_Cpp_GUI_Qt/Ledger_Cpp_GUI_Qt.vcxproj" />
+</Solution>
