@@ -3,6 +3,8 @@ module com.main {
     requires com.google.gson;
     requires pinyin4j;
     requires java.prefs;
+    requires jdk.httpserver;
+    requires java.net.http;
 
     exports com.main;
     exports com.main.api;

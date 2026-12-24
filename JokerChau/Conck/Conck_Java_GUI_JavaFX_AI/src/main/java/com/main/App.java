@@ -11,6 +11,8 @@ import com.main.api.ContactFormat;
 import com.main.api.ConfigurablePlugin;
 import com.main.api.ThemePlugin;
 import com.main.api.ThemeVariant;
+import com.main.agent.AgentHost;
+import com.main.agent.AgentServer;
 import com.main.model.Contact;
 import com.main.plugin.PluginInfo;
 import com.main.plugin.PluginManager;
@@ -122,6 +124,7 @@ public class App extends Application {
     private ThemePlugin activeThemePlugin;
     private Node pluginBackgroundLayer;
     private Node pluginForegroundLayer;
+    private AgentServer agentServer;
     private String themeStylesheetUrl;
     private Path themeStylesheetPath;
     private Timeline systemThemeTimer;
@@ -314,6 +317,7 @@ public class App extends Application {
         stage.setScene(scene);
         stage.show();
         stage.centerOnScreen();
+        startAgentServer();
         if (!pluginManager.errors().isEmpty()) {
             Platform.runLater(() -> {
                 Alert warning = new Alert(Alert.AlertType.WARNING,
@@ -322,6 +326,212 @@ public class App extends Application {
                 warning.showAndWait();
             });
         }
+    }
+
+    /* ===================== 本地 Agent 接口 ===================== */
+
+    private void startAgentServer() {
+        try {
+            AgentServer server = new AgentServer(new AgentHost() {
+                @Override
+                public boolean confirmAgentOperations(List<String> operationNames) {
+                    return confirmAgentOperationsDialog(operationNames);
+                }
+
+                @Override
+                public JsonElement executeAgentOperation(String op, JsonObject arguments) throws Exception {
+                    return executeAgentOperationInternal(op, arguments);
+                }
+            });
+            server.start(Path.of(System.getProperty("user.dir", "."), "agent-api.json"));
+            agentServer = server;
+        } catch (Exception ex) {
+            System.err.println("Agent API failed to start: " + ex.getMessage());
+        }
+    }
+
+    @Override
+    public void stop() {
+        if (agentServer != null) agentServer.stop();
+    }
+
+    private boolean confirmAgentOperationsDialog(List<String> operationNames) {
+        Alert alert = new Alert(Alert.AlertType.CONFIRMATION);
+        styleDialog(alert);
+        alert.setTitle("提示");
+        alert.setHeaderText(null);
+        alert.setContentText("Agent准备执行" + String.join("、", operationNames) + "的操作，是否同意");
+        ButtonType allow = new ButtonType("同意", ButtonBar.ButtonData.OK_DONE);
+        ButtonType deny = new ButtonType("拒绝", ButtonBar.ButtonData.CANCEL_CLOSE);
+        alert.getButtonTypes().setAll(deny, allow);
+        alert.getDialogPane().lookupButton(allow).getStyleClass().add("btn-primary");
+        alert.getDialogPane().lookupButton(deny).getStyleClass().add("btn-ghost");
+        return alert.showAndWait().map(result -> result == allow).orElse(false);
+    }
+
+    private JsonElement executeAgentOperationInternal(String op, JsonObject arguments) throws Exception {
+        JsonObject args = arguments == null ? new JsonObject() : arguments;
+        return switch (op) {
+            case "list_contacts" -> contactsToJson(service.getContacts());
+            case "search_contacts" -> {
+                String query = requireAgentString(args, "query");
+                yield contactsToJson(service.search(query));
+            }
+            case "get_contact" -> {
+                String name = requireAgentString(args, "name");
+                yield contactsToJson(findAgentContacts(name));
+            }
+            case "add_contact" -> {
+                JsonObject contactObj = requireAgentObject(args, "contact");
+                Contact contact = agentContactFromJson(contactObj, null);
+                if (!service.add(contact)) {
+                    throw new IllegalArgumentException("添加失败：联系人已存在或姓名为空");
+                }
+                refreshTable(searchField.getText());
+                yield contactToJson(contact);
+            }
+            case "update_contact" -> {
+                String name = requireAgentString(args, "name");
+                Contact old = findUniqueAgentContact(name);
+                JsonObject fields = requireAgentObject(args, "contact");
+                Contact updated = agentContactFromJson(fields, old);
+                if (!service.update(old, updated)) {
+                    throw new IllegalArgumentException("修改失败");
+                }
+                refreshTable(searchField.getText());
+                yield contactToJson(updated);
+            }
+            case "add_tags" -> {
+                String name = requireAgentString(args, "name");
+                Contact old = findUniqueAgentContact(name);
+                List<String> extra = requireAgentStringList(args, "tags");
+                if (extra.isEmpty()) throw new IllegalArgumentException("tags 不能为空");
+                LinkedHashSet<String> tags = new LinkedHashSet<>(old.tags());
+                tags.addAll(extra);
+                Contact updated = new Contact(old.name(), old.gender(), old.numbers(),
+                        old.addresses(), old.emails(), new ArrayList<>(tags));
+                if (!service.update(old, updated)) throw new IllegalArgumentException("添加标签失败");
+                refreshTable(searchField.getText());
+                yield contactToJson(updated);
+            }
+            case "delete_contact" -> {
+                String name = requireAgentString(args, "name");
+                Contact old = findUniqueAgentContact(name);
+                if (!service.remove(old)) throw new IllegalArgumentException("删除失败：联系人不存在");
+                refreshTable(searchField.getText());
+                yield contactToJson(old);
+            }
+            default -> throw new IllegalArgumentException("未知操作：" + op);
+        };
+    }
+
+    private List<Contact> findAgentContacts(String name) {
+        List<Contact> matches = new ArrayList<>();
+        for (Contact contact : service.getContacts()) {
+            if (contact.name().equals(name.trim())) matches.add(contact);
+        }
+        return matches;
+    }
+
+    private Contact findUniqueAgentContact(String name) {
+        List<Contact> matches = findAgentContacts(name);
+        if (matches.isEmpty()) throw new IllegalArgumentException("未找到姓名为“" + name + "”的联系人");
+        if (matches.size() > 1) {
+            throw new IllegalArgumentException("存在多个同名联系人“" + name + "”，无法确定操作对象");
+        }
+        return matches.get(0);
+    }
+
+    private Contact agentContactFromJson(JsonObject obj, Contact base) {
+        String name = base == null
+                ? requireAgentString(obj, "name")
+                : optionalAgentString(obj, "name", base.name());
+        if (name.isBlank()) throw new IllegalArgumentException("contact.name 不能为空");
+        String gender = optionalAgentString(obj, "gender", base == null ? "" : base.gender());
+        List<String> numbers = obj.has("numbers")
+                ? agentStringList(obj.get("numbers"), "numbers")
+                : (base == null ? List.of() : base.numbers());
+        List<String> addresses = obj.has("addresses")
+                ? agentStringList(obj.get("addresses"), "addresses")
+                : (base == null ? List.of() : base.addresses());
+        List<String> emails = obj.has("emails")
+                ? agentStringList(obj.get("emails"), "emails")
+                : (base == null ? List.of() : base.emails());
+        List<String> tags = obj.has("tags")
+                ? agentStringList(obj.get("tags"), "tags")
+                : (base == null ? List.of() : base.tags());
+        return new Contact(name, gender, numbers, addresses, emails, tags);
+    }
+
+    private static String requireAgentString(JsonObject obj, String field) {
+        if (!obj.has(field) || obj.get(field).isJsonNull()) {
+            throw new IllegalArgumentException("缺少字符串参数：" + field);
+        }
+        if (!obj.get(field).isJsonPrimitive() || !obj.get(field).getAsJsonPrimitive().isString()) {
+            throw new IllegalArgumentException("参数必须是字符串：" + field);
+        }
+        String value = obj.get(field).getAsString().trim();
+        if (value.isEmpty()) throw new IllegalArgumentException("参数不能为空：" + field);
+        return value;
+    }
+
+    private static String optionalAgentString(JsonObject obj, String field, String fallback) {
+        if (!obj.has(field) || obj.get(field).isJsonNull()) return fallback;
+        if (!obj.get(field).isJsonPrimitive() || !obj.get(field).getAsJsonPrimitive().isString()) {
+            throw new IllegalArgumentException("参数必须是字符串：" + field);
+        }
+        return obj.get(field).getAsString().trim();
+    }
+
+    private static JsonObject requireAgentObject(JsonObject obj, String field) {
+        if (!obj.has(field) || !obj.get(field).isJsonObject()) {
+            throw new IllegalArgumentException("缺少对象参数：" + field);
+        }
+        return obj.getAsJsonObject(field);
+    }
+
+    private static List<String> requireAgentStringList(JsonObject obj, String field) {
+        if (!obj.has(field) || obj.get(field).isJsonNull()) {
+            throw new IllegalArgumentException("缺少数组参数：" + field);
+        }
+        return agentStringList(obj.get(field), field);
+    }
+
+    private static List<String> agentStringList(JsonElement element, String field) {
+        if (element == null || element.isJsonNull()) return List.of();
+        if (!element.isJsonArray()) throw new IllegalArgumentException("参数必须是字符串数组：" + field);
+        LinkedHashSet<String> values = new LinkedHashSet<>();
+        for (JsonElement item : element.getAsJsonArray()) {
+            if (!item.isJsonPrimitive() || !item.getAsJsonPrimitive().isString()) {
+                throw new IllegalArgumentException("数组元素必须是字符串：" + field);
+            }
+            String value = item.getAsString().trim();
+            if (!value.isEmpty()) values.add(value);
+        }
+        return new ArrayList<>(values);
+    }
+
+    private static JsonArray contactsToJson(List<Contact> contacts) {
+        JsonArray array = new JsonArray();
+        for (Contact contact : contacts) array.add(contactToJson(contact));
+        return array;
+    }
+
+    private static JsonObject contactToJson(Contact contact) {
+        JsonObject obj = new JsonObject();
+        obj.addProperty("name", contact.name());
+        obj.addProperty("gender", contact.gender());
+        obj.add("numbers", stringArray(contact.numbers()));
+        obj.add("addresses", stringArray(contact.addresses()));
+        obj.add("emails", stringArray(contact.emails()));
+        obj.add("tags", stringArray(contact.tags()));
+        return obj;
+    }
+
+    private static JsonArray stringArray(List<String> values) {
+        JsonArray array = new JsonArray();
+        for (String value : values) array.add(value);
+        return array;
     }
 
     /* ===================== 自定义表格单元格 ===================== */
