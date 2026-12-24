@@ -49,6 +49,7 @@ com.example.csv.CsvContactFormat
 
 3. 把生成的 jar 放进 `plugins` 目录，重启 Conck。
 
+一个可直接参考并编译的 CSV 示例在 `plugin-example/`。
 
 ## 右键动作钩子（ContactAction）
 
