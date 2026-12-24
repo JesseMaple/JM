@@ -6,14 +6,25 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.main.api.ContactAction;
+import com.main.api.ContactFormat;
+import com.main.api.ConfigurablePlugin;
+import com.main.api.ThemePlugin;
+import com.main.api.ThemeVariant;
 import com.main.model.Contact;
+import com.main.plugin.PluginInfo;
+import com.main.plugin.PluginManager;
 import com.main.repository.FileContactRepository;
 import com.main.service.ContactService;
+import com.main.theme.Theme;
 import com.main.util.PinyinSort;
 import javafx.application.Application;
+import javafx.application.Platform;
 import javafx.animation.FadeTransition;
 import javafx.animation.Interpolator;
+import javafx.animation.KeyFrame;
 import javafx.animation.ParallelTransition;
+import javafx.animation.Timeline;
 import javafx.animation.TranslateTransition;
 import javafx.beans.property.ReadOnlyObjectWrapper;
 import javafx.collections.FXCollections;
@@ -25,22 +36,26 @@ import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.Scene;
+import javafx.scene.Group;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
+import javafx.scene.control.ColorPicker;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Dialog;
 import javafx.scene.control.DialogPane;
 import javafx.scene.control.Label;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.ScrollPane;
+import javafx.scene.control.SeparatorMenuItem;
 import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableRow;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
+import javafx.scene.control.Tooltip;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.layout.FlowPane;
@@ -53,10 +68,15 @@ import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
+import javafx.scene.paint.Color;
+import javafx.scene.shape.Circle;
+import javafx.scene.shape.Line;
+import javafx.scene.shape.SVGPath;
 import javafx.scene.text.Text;
-import javafx.stage.Stage;
 import javafx.stage.FileChooser;
 import javafx.stage.Popup;
+import javafx.stage.Stage;
+import javafx.stage.Window;
 import javafx.util.Duration;
 
 import java.io.File;
@@ -65,10 +85,18 @@ import java.io.IOException;
 import java.io.Writer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
+import java.util.prefs.Preferences;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public class App extends Application {
 
@@ -84,12 +112,28 @@ public class App extends Application {
     private ParallelTransition sidebarTransition;
     private boolean sidebarShown = false;
     private ContextMenu contactMenu;
+    private PluginManager pluginManager;
     private static final double SIDEBAR_WIDTH = 220;
+    private Theme.Mode themeMode = Theme.Mode.LIGHT;
+    private Map<Theme.Part, String> customColors = new EnumMap<>(Theme.Part.class);
+    private Map<Theme.Part, String> currentColors = new EnumMap<>(Theme.Part.class);
+    private String activeThemeKey;
+    private StackPane mainRoot;
+    private ThemePlugin activeThemePlugin;
+    private Node pluginBackgroundLayer;
+    private Node pluginForegroundLayer;
+    private String themeStylesheetUrl;
+    private Path themeStylesheetPath;
+    private Timeline systemThemeTimer;
+    private Boolean lastSystemDark;
 
     @Override
     public void start(Stage stage) {
         primaryStage = stage;
         stage.setTitle("Conck · 通讯录");
+        pluginManager = new PluginManager();
+        loadThemeSettings();
+        applyCurrentTheme(false);
 
         searchField = new TextField();
         searchField.setPromptText("搜索姓名、性别、电话、地址、邮箱或标签…");
@@ -119,7 +163,12 @@ public class App extends Application {
         subtitle.getStyleClass().add("app-subtitle");
         Region brandDot = new Region();
         brandDot.getStyleClass().add("brand-dot");
-        HBox brandLine = new HBox(10, brandDot, title, subtitle);
+        Region headerSpacer = new Region();
+        HBox.setHgrow(headerSpacer, Priority.ALWAYS);
+        Button settingsBtn = new Button("设置");
+        settingsBtn.getStyleClass().add("btn-ghost");
+        settingsBtn.setOnAction(e -> showSettingsDialog());
+        HBox brandLine = new HBox(10, brandDot, title, subtitle, headerSpacer, settingsBtn);
         brandLine.setAlignment(Pos.CENTER_LEFT);
 
         HBox searchRow = new HBox(10, searchField, addBtn, importBtn, exportBtn, deleteBtn);
@@ -227,6 +276,7 @@ public class App extends Application {
         edgeHandle.setMouseTransparent(true);
         root.getChildren().add(edgeHandle);
         StackPane.setAlignment(edgeHandle, Pos.CENTER_LEFT);
+        mainRoot = root;
 
         Scene scene = new Scene(root, 920, 600);
         sidebar.prefHeightProperty().bind(scene.heightProperty().subtract(110));
@@ -236,6 +286,12 @@ public class App extends Application {
             stylesheetUrl = css.toExternalForm();
             scene.getStylesheets().add(stylesheetUrl);
         }
+        if (themeStylesheetUrl != null) {
+            scene.getStylesheets().add(themeStylesheetUrl);
+        }
+        // 插件层必须在 style.css 和主题样式之后挂载：层的 sceneProperty 监听器会把插件样式
+        // 追加到场景样式表末尾，这样启动时插件预设配色才不会被透明主题覆盖。
+        attachPluginLayers();
 
         scene.addEventFilter(MouseEvent.MOUSE_MOVED, event -> {
             double x = event.getSceneX();
@@ -258,6 +314,14 @@ public class App extends Application {
         stage.setScene(scene);
         stage.show();
         stage.centerOnScreen();
+        if (!pluginManager.errors().isEmpty()) {
+            Platform.runLater(() -> {
+                Alert warning = new Alert(Alert.AlertType.WARNING,
+                        "部分插件加载失败：\n" + String.join("\n", pluginManager.errors()));
+                styleDialog(warning);
+                warning.showAndWait();
+            });
+        }
     }
 
     /* ===================== 自定义表格单元格 ===================== */
@@ -403,26 +467,24 @@ public class App extends Application {
 
         VBox items = new VBox(2);
         items.getStyleClass().add("export-items");
-        // 导出格式：JSON、vCard (.vcf)
-        Button jsonItem = new Button("JSON");
-        jsonItem.getStyleClass().add("export-item");
-        jsonItem.setMaxWidth(Double.MAX_VALUE);
-        jsonItem.setAlignment(Pos.CENTER_LEFT);
-        jsonItem.setOnAction(e -> {
-            popup.hide();
-            exportJson();
-        });
-        items.getChildren().add(jsonItem);
-
-        Button vcardItem = new Button("vCard (.vcf)");
-        vcardItem.getStyleClass().add("export-item");
-        vcardItem.setMaxWidth(Double.MAX_VALUE);
-        vcardItem.setAlignment(Pos.CENTER_LEFT);
-        vcardItem.setOnAction(e -> {
-            popup.hide();
-            exportVCard();
-        });
-        items.getChildren().add(vcardItem);
+        List<ContactFormat> formats = pluginManager.exportFormats();
+        if (formats.isEmpty()) {
+            Label empty = new Label("暂无导出格式");
+            empty.getStyleClass().add("tag-empty");
+            items.getChildren().add(empty);
+        } else {
+            for (ContactFormat format : formats) {
+                Button item = new Button(format.displayName());
+                item.getStyleClass().add("export-item");
+                item.setMaxWidth(Double.MAX_VALUE);
+                item.setAlignment(Pos.CENTER_LEFT);
+                item.setOnAction(e -> {
+                    popup.hide();
+                    exportWithFormat(format);
+                });
+                items.getChildren().add(item);
+            }
+        }
 
         ScrollPane scroll = new ScrollPane(items);
         scroll.getStyleClass().add("export-scroll");
@@ -440,11 +502,55 @@ public class App extends Application {
         popup.show(anchor, bounds.getMinX(), bounds.getMaxY() + 6);
         if (stylesheetUrl != null && popup.getScene() != null) {
             popup.getScene().getStylesheets().add(stylesheetUrl);
+            if (themeStylesheetUrl != null) {
+                popup.getScene().getStylesheets().add(themeStylesheetUrl);
+            }
         }
         exportPopup = popup;
         popup.setOnHidden(e -> {
             if (exportPopup == popup) exportPopup = null;
         });
+    }
+
+    private void exportWithFormat(ContactFormat format) {
+        String ext = primaryExtension(format);
+        FileChooser chooser = new FileChooser();
+        chooser.setTitle("导出联系人");
+        chooser.getExtensionFilters().add(
+                new FileChooser.ExtensionFilter(format.displayName() + " (*." + ext + ")", "*." + ext));
+        chooser.setInitialFileName("contacts-export." + ext);
+        File file = chooser.showSaveDialog(primaryStage);
+        if (file == null) return;
+        if (!file.getName().toLowerCase(Locale.ROOT).endsWith("." + ext)) {
+            file = new File(file.getParentFile(), file.getName() + "." + ext);
+        }
+        try {
+            byte[] data = format.exportContacts(service.getContacts());
+            if (data == null) throw new IOException("插件没有返回导出内容");
+            Files.write(file.toPath(), data);
+            Alert info = new Alert(Alert.AlertType.INFORMATION, "已导出到：\n" + file.getAbsolutePath());
+            styleDialog(info);
+            info.showAndWait();
+        } catch (Exception ex) {
+            Alert error = new Alert(Alert.AlertType.ERROR,
+                    "导出失败：" + format.displayName() + "\n" + shortMessage(ex));
+            styleDialog(error);
+            error.showAndWait();
+        }
+    }
+
+    private static String primaryExtension(ContactFormat format) {
+        for (String ext : format.extensions()) {
+            if (ext == null) continue;
+            String normalized = ext.startsWith(".") ? ext.substring(1) : ext;
+            if (!normalized.isBlank()) return normalized.toLowerCase(Locale.ROOT);
+        }
+        return "dat";
+    }
+
+    private static String shortMessage(Throwable t) {
+        return t.getMessage() == null || t.getMessage().isBlank()
+                ? t.getClass().getSimpleName() : t.getMessage();
     }
 
     private void exportJson() {
@@ -568,24 +674,37 @@ public class App extends Application {
     private void importContactsFile() {
         FileChooser chooser = new FileChooser();
         chooser.setTitle("导入联系人");
-        chooser.getExtensionFilters().addAll(
-                new FileChooser.ExtensionFilter("联系人文件 (*.json, *.vcf)", "*.json", "*.vcf"),
-                new FileChooser.ExtensionFilter("JSON 文件 (*.json)", "*.json"),
-                new FileChooser.ExtensionFilter("vCard 文件 (*.vcf)", "*.vcf"));
+        List<ContactFormat> importFormats = pluginManager.importFormats();
+        List<String> allPatterns = new ArrayList<>();
+        for (ContactFormat format : importFormats) {
+            List<String> patterns = new ArrayList<>();
+            for (String ext : format.extensions()) {
+                String normalized = normalizeExtension(ext);
+                if (!normalized.isBlank()) patterns.add("*." + normalized);
+            }
+            if (patterns.isEmpty()) continue;
+            allPatterns.addAll(patterns);
+            chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter(
+                    format.displayName() + " (" + String.join(", ", patterns) + ")",
+                    patterns.toArray(new String[0])));
+        }
+        if (!allPatterns.isEmpty()) {
+            chooser.getExtensionFilters().add(0, new FileChooser.ExtensionFilter(
+                    "支持的联系人文件 (" + String.join(", ", allPatterns) + ")",
+                    allPatterns.toArray(new String[0])));
+        }
         File file = chooser.showOpenDialog(primaryStage);
         if (file == null) return;
 
-        String lowerName = file.getName().toLowerCase(Locale.ROOT);
-        boolean isJson = lowerName.endsWith(".json");
-        boolean isVcard = lowerName.endsWith(".vcf");
-        if (!isJson && !isVcard) {
+        ContactFormat format = findImportFormat(file.getName());
+        if (format == null) {
             showImportWarning();
             return;
         }
 
-        String text;
+        byte[] data;
         try {
-            text = Files.readString(file.toPath(), StandardCharsets.UTF_8);
+            data = Files.readAllBytes(file.toPath());
         } catch (IOException ex) {
             Alert error = new Alert(Alert.AlertType.ERROR, "读取文件失败：" + ex.getMessage());
             styleDialog(error);
@@ -593,7 +712,12 @@ public class App extends Application {
             return;
         }
 
-        List<Contact> imported = isJson ? parseImportJson(text) : parseVCard(text);
+        List<Contact> imported;
+        try {
+            imported = format.importContacts(data);
+        } catch (Exception ex) {
+            imported = null;
+        }
         if (imported == null) {
             showImportWarning();
             return;
@@ -607,8 +731,26 @@ public class App extends Application {
         info.showAndWait();
     }
 
+    private ContactFormat findImportFormat(String fileName) {
+        String lower = fileName.toLowerCase(Locale.ROOT);
+        for (ContactFormat format : pluginManager.importFormats()) {
+            for (String ext : format.extensions()) {
+                String normalized = normalizeExtension(ext);
+                if (!normalized.isBlank() && lower.endsWith("." + normalized)) return format;
+            }
+        }
+        return null;
+    }
+
+    private static String normalizeExtension(String ext) {
+        if (ext == null) return "";
+        String value = ext.trim().toLowerCase(Locale.ROOT);
+        while (value.startsWith(".")) value = value.substring(1);
+        return value;
+    }
+
     private void showImportWarning() {
-        Alert warning = new Alert(Alert.AlertType.WARNING, "文件内容格式不符，请选择有效的联系人 JSON 或 vCard 文件。");
+        Alert warning = new Alert(Alert.AlertType.WARNING, "文件内容格式不符，请选择受支持的联系人文件。");
         styleDialog(warning);
         warning.showAndWait();
     }
@@ -906,6 +1048,17 @@ public class App extends Application {
         deleteItem.setOnAction(e -> confirmDelete(contact));
 
         menu.getItems().addAll(editItem, deleteItem);
+        List<ContactAction> actions = pluginManager.actions();
+        if (!actions.isEmpty()) {
+            menu.getItems().add(new SeparatorMenuItem());
+            for (ContactAction action : actions) {
+                MenuItem actionItem = new MenuItem(action.displayName());
+                actionItem.setOnAction(e -> executeContactAction(action, contact));
+                menu.getItems().add(actionItem);
+            }
+            menu.getItems().add(new SeparatorMenuItem());
+        }
+        menu.getItems().add(deleteItem);
         if (contactMenu != null && contactMenu.isShowing()) {
             contactMenu.hide();
         }
@@ -916,10 +1069,24 @@ public class App extends Application {
         menu.show(table, screenX, screenY);
         if (stylesheetUrl != null && menu.getScene() != null) {
             menu.getScene().getStylesheets().add(stylesheetUrl);
+            if (themeStylesheetUrl != null) {
+                menu.getScene().getStylesheets().add(themeStylesheetUrl);
+            }
         }
         if (menu.getScene() != null) {
             menu.getScene().addEventFilter(MouseEvent.MOUSE_MOVED,
                     e -> checkContactMenuHover(e.getScreenX(), e.getScreenY()));
+        }
+    }
+
+    private void executeContactAction(ContactAction action, Contact contact) {
+        try {
+            action.execute(contact);
+        } catch (Exception ex) {
+            Alert error = new Alert(Alert.AlertType.ERROR,
+                    "插件动作执行失败：" + action.displayName() + "\n" + shortMessage(ex));
+            styleDialog(error);
+            error.showAndWait();
         }
     }
 
@@ -1007,6 +1174,789 @@ public class App extends Application {
         dialog.showAndWait();
     }
 
+    /* ===================== 设置 / 主题 ===================== */
+
+    private void loadThemeSettings() {
+        Preferences prefs = Preferences.userNodeForPackage(App.class);
+        try {
+            try {
+                themeMode = Theme.Mode.valueOf(prefs.get("themeMode", Theme.Mode.LIGHT.name()));
+            } catch (Exception e) {
+                themeMode = Theme.Mode.LIGHT;
+            }
+            customColors = Theme.defaultColors(false);
+            String raw = prefs.get("themeColors", "");
+            for (String pair : raw.split(";")) {
+                int eq = pair.indexOf('=');
+                if (eq <= 0) continue;
+                try {
+                    Theme.Part part = Theme.Part.valueOf(pair.substring(0, eq));
+                    String color = pair.substring(eq + 1).trim();
+                    Color.web(color);
+                    customColors.put(part, color);
+                } catch (Exception ignored) {
+                    // 忽略损坏的颜色配置，使用默认浅色
+                }
+            }
+            activeThemeKey = prefs.get("themePluginKey", "");
+            if (activeThemeKey.isBlank()) activeThemeKey = null;
+        } catch (Exception e) {
+            themeMode = Theme.Mode.LIGHT;
+            customColors = Theme.defaultColors(false);
+            activeThemeKey = null;
+        }
+    }
+
+    private void saveThemeSettings() {
+        try {
+            Preferences prefs = Preferences.userNodeForPackage(App.class);
+            prefs.put("themeMode", themeMode.name());
+            StringBuilder sb = new StringBuilder();
+            for (Map.Entry<Theme.Part, String> entry : customColors.entrySet()) {
+                if (sb.length() > 0) sb.append(';');
+                sb.append(entry.getKey().name()).append('=').append(entry.getValue());
+            }
+            prefs.put("themeColors", sb.toString());
+            prefs.put("themePluginKey", activeThemeKey == null ? "" : activeThemeKey);
+        } catch (Exception ignored) {
+            // 偏好设置不可用时只保留本次运行内的主题状态
+        }
+    }
+
+    private void applyCurrentTheme(boolean persist) {
+        boolean systemDark = isSystemDark();
+        lastSystemDark = systemDark;
+        String css;
+        PluginInfo themeInfo = null;
+        ThemeVariant themeVariant = null;
+        if (themeMode == Theme.Mode.PLUGIN) {
+            themeInfo = findActiveThemeInfo();
+            if (themeInfo != null) themeVariant = findActiveThemeVariant(themeInfo);
+            if (themeInfo == null || themeVariant == null) {
+                themeMode = Theme.Mode.LIGHT;
+                activeThemeKey = null;
+                currentColors = Theme.copyOf(Theme.defaultColors(false));
+                css = "";
+            } else {
+                Map<Theme.Part, String> palette = Theme.defaultColors(themeVariant.dark());
+                for (Map.Entry<Theme.Part, String> entry : themeVariant.colors().entrySet()) {
+                    palette.put(entry.getKey(), entry.getValue());
+                }
+                currentColors = Theme.copyOf(palette);
+                css = Theme.buildCss(currentColors) + "\n"
+                        + (themeVariant.extraCss() == null ? "" : themeVariant.extraCss());
+            }
+        } else {
+            boolean dark = themeMode == Theme.Mode.DARK
+                    || (themeMode == Theme.Mode.SYSTEM && systemDark);
+            activeThemeKey = null;
+            currentColors = Theme.copyOf(
+                    themeMode == Theme.Mode.CUSTOM ? customColors : Theme.defaultColors(dark));
+            css = themeMode == Theme.Mode.LIGHT ? "" : Theme.buildCss(currentColors);
+        }
+        replaceThemeStylesheet(css);
+        if (themeInfo != null && themeVariant != null) {
+            activateThemePluginUi(themeInfo.theme(), themeVariant);
+        } else {
+            deactivateThemePluginUi();
+        }
+        updateSystemThemeTimer();
+        if (persist) saveThemeSettings();
+    }
+
+    private PluginInfo findActiveThemeInfo() {
+        if (activeThemeKey == null) return null;
+        for (PluginInfo info : pluginManager.externalPlugins()) {
+            if (!info.enabled() || info.theme() == null) continue;
+            for (ThemeVariant variant : info.theme().themes()) {
+                if ((info.id() + ":" + variant.id()).equals(activeThemeKey)) return info;
+            }
+        }
+        return null;
+    }
+
+    private ThemeVariant findActiveThemeVariant(PluginInfo info) {
+        for (ThemeVariant variant : info.theme().themes()) {
+            if ((info.id() + ":" + variant.id()).equals(activeThemeKey)) return variant;
+        }
+        return null;
+    }
+
+    private void applyPluginTheme(PluginInfo info, ThemeVariant variant) {
+        themeMode = Theme.Mode.PLUGIN;
+        activeThemeKey = info.id() + ":" + variant.id();
+        applyCurrentTheme(true);
+    }
+
+    private void activateThemePluginUi(ThemePlugin plugin, ThemeVariant variant) {
+        if (activeThemePlugin != plugin) {
+            deactivateThemePluginUi();
+            activeThemePlugin = plugin;
+            try {
+                Node background = plugin.createBackgroundLayer();
+                if (background != null) {
+                    background.setMouseTransparent(true);
+                    pluginBackgroundLayer = background;
+                }
+                Node foreground = plugin.createForegroundLayer();
+                if (foreground != null) {
+                    foreground.setMouseTransparent(true);
+                    pluginForegroundLayer = foreground;
+                }
+            } catch (Exception ex) {
+                System.err.println("Theme plugin UI layer failed: " + ex.getMessage());
+            }
+            attachPluginLayers();
+        }
+        try {
+            plugin.onVariantSelected(variant);
+        } catch (Exception ex) {
+            System.err.println("Theme plugin activation failed: " + ex.getMessage());
+        }
+    }
+
+    private void attachPluginLayers() {
+        if (mainRoot == null) return;
+        if (pluginBackgroundLayer != null && !mainRoot.getChildren().contains(pluginBackgroundLayer)) {
+            mainRoot.getChildren().add(0, pluginBackgroundLayer);
+        }
+        if (pluginForegroundLayer != null && !mainRoot.getChildren().contains(pluginForegroundLayer)) {
+            mainRoot.getChildren().add(pluginForegroundLayer);
+        }
+    }
+
+    private void deactivateThemePluginUi() {
+        if (activeThemePlugin != null) {
+            try {
+                activeThemePlugin.onDeactivated();
+            } catch (Exception ex) {
+                System.err.println("Theme plugin deactivation failed: " + ex.getMessage());
+            }
+        }
+        if (mainRoot != null) {
+            if (pluginBackgroundLayer != null) mainRoot.getChildren().remove(pluginBackgroundLayer);
+            if (pluginForegroundLayer != null) mainRoot.getChildren().remove(pluginForegroundLayer);
+        }
+        activeThemePlugin = null;
+        pluginBackgroundLayer = null;
+        pluginForegroundLayer = null;
+    }
+
+    private void replaceThemeStylesheet(String css) {
+        try {
+            Path newPath = Files.createTempFile("conck-theme-", ".css");
+            Files.writeString(newPath, css, StandardCharsets.UTF_8);
+            newPath.toFile().deleteOnExit();
+            String newUrl = newPath.toUri().toString();
+            String oldUrl = themeStylesheetUrl;
+            Path oldPath = themeStylesheetPath;
+            themeStylesheetUrl = newUrl;
+            themeStylesheetPath = newPath;
+
+            if (oldUrl != null) {
+                for (Window window : Window.getWindows()) {
+                    Scene s = window.getScene();
+                    if (s == null) continue;
+                    replaceSheet(s.getStylesheets(), oldUrl, newUrl);
+                    if (s.getRoot() != null) {
+                        // 主题样式统一放在 Scene 上；之前版本可能把旧主题 URL 也加到过 root 上，
+                        // 这里只清理旧 URL，不能再往 root 加新主题，否则会覆盖主题插件自己的 CSS。
+                        s.getRoot().getStylesheets().remove(oldUrl);
+                    }
+                }
+                if (oldPath != null) {
+                    try {
+                        Files.deleteIfExists(oldPath);
+                    } catch (IOException ignored) {
+                    }
+                }
+            }
+        } catch (IOException e) {
+            System.err.println("Failed to apply theme: " + e.getMessage());
+        }
+    }
+
+    private static void replaceSheet(ObservableList<String> sheets, String oldUrl, String newUrl) {
+        sheets.remove(oldUrl);
+        if (newUrl != null && !sheets.contains(newUrl)) sheets.add(newUrl);
+    }
+
+    private void updateSystemThemeTimer() {
+        if (themeMode != Theme.Mode.SYSTEM) {
+            if (systemThemeTimer != null) systemThemeTimer.stop();
+            return;
+        }
+        if (systemThemeTimer == null) {
+            systemThemeTimer = new Timeline(new KeyFrame(Duration.seconds(3), e -> {
+                if (themeMode != Theme.Mode.SYSTEM) return;
+                boolean dark = isSystemDark();
+                if (lastSystemDark == null || lastSystemDark != dark) {
+                    applyCurrentTheme(false);
+                }
+            }));
+            systemThemeTimer.setCycleCount(Timeline.INDEFINITE);
+        }
+        if (systemThemeTimer.getStatus() != javafx.animation.Animation.Status.RUNNING) {
+            systemThemeTimer.play();
+        }
+    }
+
+    /** 读取 Windows 的“应用模式”是深色还是浅色；其他系统暂时按浅色处理。 */
+    private static boolean isSystemDark() {
+        if (!System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win")) return false;
+        try {
+            Process process = new ProcessBuilder(
+                    "reg", "query",
+                    "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+                    "/v", "AppsUseLightTheme")
+                    .redirectErrorStream(true)
+                    .start();
+            byte[] bytes = process.getInputStream().readAllBytes();
+            process.waitFor(2, TimeUnit.SECONDS);
+            String output = new String(bytes, StandardCharsets.ISO_8859_1);
+            Matcher matcher = Pattern.compile("AppsUseLightTheme\\s+REG_DWORD\\s+0x([0-9a-fA-F]+)")
+                    .matcher(output);
+            if (matcher.find()) {
+                return Integer.parseInt(matcher.group(1), 16) == 0;
+            }
+        } catch (Exception ignored) {
+        }
+        return false;
+    }
+
+    private void showSettingsDialog() {
+        Dialog<Void> dialog = new Dialog<>();
+        styleDialog(dialog);
+        dialog.setTitle("设置");
+        dialog.setHeaderText(null);
+        dialog.setResizable(false);
+        dialog.getDialogPane().setPrefWidth(560);
+
+        GridPane grid = new GridPane();
+        grid.setPrefWidth(540);
+        grid.setPrefHeight(440);
+        grid.setHgap(12);
+        grid.getStyleClass().add("settings-grid");
+        ColumnConstraints leftCol = new ColumnConstraints();
+        leftCol.setPercentWidth(25);
+        ColumnConstraints rightCol = new ColumnConstraints();
+        rightCol.setPercentWidth(75);
+        grid.getColumnConstraints().addAll(leftCol, rightCol);
+
+        VBox side = new VBox(4);
+        side.getStyleClass().add("settings-sidebar");
+        Button themeNav = settingsNavButton("主题");
+        Button pluginNav = settingsNavButton("插件");
+        side.getChildren().addAll(themeNav, pluginNav);
+
+        VBox panel = new VBox(14);
+        panel.getStyleClass().add("settings-panel");
+        buildThemePanel(panel);
+        selectSettingsNav(themeNav, themeNav, pluginNav);
+        themeNav.setOnAction(e -> {
+            selectSettingsNav(themeNav, themeNav, pluginNav);
+            buildThemePanel(panel);
+        });
+        pluginNav.setOnAction(e -> {
+            selectSettingsNav(pluginNav, themeNav, pluginNav);
+            buildPluginPanel(panel);
+        });
+
+        grid.add(side, 0, 0);
+        grid.add(panel, 1, 0);
+        dialog.getDialogPane().setContent(grid);
+
+        ButtonType closeType = new ButtonType("关闭", ButtonBar.ButtonData.CANCEL_CLOSE);
+        dialog.getDialogPane().getButtonTypes().add(closeType);
+        dialog.getDialogPane().lookupButton(closeType).getStyleClass().add("btn-primary");
+        dialog.showAndWait();
+    }
+
+    private Button settingsNavButton(String text) {
+        Button button = new Button(text);
+        button.getStyleClass().add("settings-nav-item");
+        button.setMaxWidth(Double.MAX_VALUE);
+        button.setAlignment(Pos.CENTER_LEFT);
+        return button;
+    }
+
+    private void selectSettingsNav(Button selected, Button... all) {
+        for (Button button : all) button.getStyleClass().remove("selected");
+        if (!selected.getStyleClass().contains("selected")) selected.getStyleClass().add("selected");
+    }
+
+    private void buildThemePanel(VBox panel) {
+        panel.getChildren().clear();
+        Label heading = new Label("配色");
+        heading.getStyleClass().add("settings-heading");
+
+        HBox choices = new HBox(8);
+        choices.setAlignment(Pos.CENTER_LEFT);
+        Map<Theme.Mode, Button> buttons = new EnumMap<>(Theme.Mode.class);
+        for (Theme.Mode mode : new Theme.Mode[]{
+                Theme.Mode.LIGHT, Theme.Mode.DARK, Theme.Mode.SYSTEM, Theme.Mode.CUSTOM}) {
+            Button button = new Button(mode.label());
+            button.getStyleClass().add("theme-choice");
+            button.setFocusTraversable(false);
+            button.setOnAction(e -> {
+                if (mode == Theme.Mode.CUSTOM) {
+                    showCustomThemeDialog();
+                } else {
+                    themeMode = mode;
+                    applyCurrentTheme(true);
+                }
+                buildThemePanel(panel);
+            });
+            buttons.put(mode, button);
+            choices.getChildren().add(button);
+        }
+
+        Label hint = new Label("浅色 / 深色立即生效；跟随系统会读取 Windows 的应用主题；自定义可以逐项调整界面颜色。");
+        hint.getStyleClass().add("settings-hint");
+        hint.setWrapText(true);
+        panel.getChildren().addAll(heading, choices, hint);
+        refreshThemeChoiceButtons(buttons);
+
+        List<PluginInfo> themeInfos = pluginManager.externalPlugins().stream()
+                .filter(p -> p.enabled() && p.theme() != null)
+                .toList();
+        if (!themeInfos.isEmpty()) {
+            Label pluginHeading = new Label("主题与UI插件");
+            pluginHeading.getStyleClass().add("plugin-section-title");
+            FlowPane pluginChoices = new FlowPane(8, 8);
+            for (PluginInfo info : themeInfos) {
+                for (ThemeVariant variant : info.theme().themes()) {
+                    Button button = new Button(info.displayName() + " · " + variant.displayName());
+                    button.getStyleClass().add("theme-choice");
+                    button.setFocusTraversable(false);
+                    String key = info.id() + ":" + variant.id();
+                    if (themeMode == Theme.Mode.PLUGIN && key.equals(activeThemeKey)) {
+                        button.getStyleClass().add("selected");
+                    }
+                    button.setOnAction(e -> {
+                        applyPluginTheme(info, variant);
+                        buildThemePanel(panel);
+                    });
+                    pluginChoices.getChildren().add(button);
+                }
+            }
+            panel.getChildren().addAll(pluginHeading, pluginChoices);
+        }
+    }
+
+    private void refreshThemeChoiceButtons(Map<Theme.Mode, Button> buttons) {
+        for (Map.Entry<Theme.Mode, Button> entry : buttons.entrySet()) {
+            entry.getValue().getStyleClass().remove("selected");
+            if (entry.getKey() == themeMode) {
+                entry.getValue().getStyleClass().add("selected");
+            }
+        }
+    }
+
+    /* ===================== 插件设置页 ===================== */
+
+    private void buildPluginPanel(VBox panel) {
+        panel.getChildren().clear();
+
+        Label heading = new Label("插件");
+        heading.getStyleClass().add("settings-heading");
+
+        TextField pathField = new TextField();
+        pathField.setPromptText("输入本地插件 .jar 路径，按回车导入");
+        pathField.getStyleClass().add("form-field");
+        HBox.setHgrow(pathField, Priority.ALWAYS);
+        Button importButton = new Button("导入");
+        importButton.getStyleClass().add("btn-secondary");
+        importButton.setOnAction(e -> choosePluginFile(pathField, panel));
+        pathField.setOnAction(e -> installPluginFromPath(pathField.getText(), panel));
+        HBox importRow = new HBox(8, pathField, importButton);
+        importRow.setAlignment(Pos.CENTER_LEFT);
+
+        Label officialTitle = new Label("官方插件");
+        officialTitle.getStyleClass().add("plugin-section-title");
+        VBox officialRows = new VBox(2);
+        for (PluginInfo info : pluginManager.officialPlugins()) {
+            officialRows.getChildren().add(pluginRow(info));
+        }
+
+        Region gap = new Region();
+        HBox.setHgrow(gap, Priority.ALWAYS);
+        Button manageButton = new Button("管理插件");
+        manageButton.getStyleClass().add("btn-ghost");
+        manageButton.setOnAction(e -> {
+            showManagePluginsDialog();
+            buildPluginPanel(panel);
+        });
+        HBox manageRow = new HBox(gap, manageButton);
+        manageRow.setAlignment(Pos.CENTER_RIGHT);
+
+        Label unofficialTitle = new Label("非官方插件");
+        unofficialTitle.getStyleClass().add("plugin-section-title");
+        VBox unofficialRows = new VBox(2);
+        List<PluginInfo> external = pluginManager.externalPlugins();
+        if (external.isEmpty()) {
+            Label empty = new Label("暂无非官方插件");
+            empty.getStyleClass().add("tag-empty");
+            empty.setPadding(new Insets(4, 0, 4, 0));
+            unofficialRows.getChildren().add(empty);
+        } else {
+            for (PluginInfo info : external) unofficialRows.getChildren().add(pluginRow(info));
+        }
+
+        ScrollPane unofficialScroll = new ScrollPane(unofficialRows);
+        unofficialScroll.getStyleClass().add("plugin-list-scroll");
+        unofficialScroll.setFitToWidth(true);
+        unofficialScroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        unofficialScroll.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
+        unofficialScroll.setPrefViewportHeight(110);
+
+        panel.getChildren().addAll(
+                heading, importRow,
+                officialTitle, officialRows,
+                manageRow,
+                unofficialTitle, unofficialScroll);
+    }
+
+    private HBox pluginRow(PluginInfo info) {
+        VBox texts = new VBox(1);
+        Label name = new Label(info.displayName());
+        name.getStyleClass().add("plugin-name");
+        Label meta = new Label("id: " + info.id() + "  ·  " + extensionsText(info));
+        meta.getStyleClass().add("plugin-meta");
+        texts.getChildren().addAll(name, meta);
+        HBox.setHgrow(texts, Priority.ALWAYS);
+
+        Region spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
+        StackPane toggle = createToggleSwitch(info.enabled(),
+                enabled -> {
+                    pluginManager.setEnabled(info, enabled);
+                    if (info.isTheme()) applyCurrentTheme(true);
+                });
+
+        HBox row = new HBox(10, texts, spacer);
+        ConfigurablePlugin configurable = configurableOf(info);
+        if (configurable != null) {
+            Button settingsButton = new Button("设置");
+            settingsButton.getStyleClass().add("btn-ghost");
+            settingsButton.setFocusTraversable(false);
+            settingsButton.setOnAction(e -> showPluginSettingsDialog(info, configurable));
+            row.getChildren().add(settingsButton);
+        }
+        row.getChildren().add(toggle);
+        row.setAlignment(Pos.CENTER_LEFT);
+        row.getStyleClass().add("plugin-row");
+        return row;
+    }
+
+    private static String extensionsText(PluginInfo info) {
+        if (info.isAction()) return "右键动作";
+        if (info.isTheme()) {
+            return "主题与UI · " + info.theme().themes().size() + " 个主题";
+        }
+        List<String> parts = new ArrayList<>();
+        for (String ext : info.format().extensions()) {
+            String normalized = normalizeExtension(ext);
+            if (!normalized.isBlank()) parts.add("." + normalized);
+        }
+        return String.join(" ", parts);
+    }
+
+    private static ConfigurablePlugin configurableOf(PluginInfo info) {
+        Object implementation = info.implementation();
+        return implementation instanceof ConfigurablePlugin configurable ? configurable : null;
+    }
+
+    private void showPluginSettingsDialog(PluginInfo info, ConfigurablePlugin configurable) {
+        Dialog<Void> dialog = new Dialog<>();
+        styleDialog(dialog);
+        dialog.setTitle(info.displayName() + " · 设置");
+        dialog.setHeaderText("插件设置 · " + info.displayName());
+        dialog.getDialogPane().setPrefWidth(460);
+
+        Node node;
+        try {
+            node = configurable.createSettingsPane();
+        } catch (Exception ex) {
+            node = new Label("插件设置加载失败：" + shortMessage(ex));
+        }
+        if (node == null) {
+            Label empty = new Label("该插件没有提供设置界面");
+            empty.getStyleClass().add("tag-empty");
+            node = empty;
+        }
+        ScrollPane scroll = new ScrollPane(node);
+        scroll.getStyleClass().add("plugin-settings-scroll");
+        scroll.setFitToWidth(true);
+        scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        scroll.setPrefViewportWidth(400);
+        scroll.setPrefViewportHeight(320);
+        dialog.getDialogPane().setContent(scroll);
+
+        ButtonType closeType = new ButtonType("关闭", ButtonBar.ButtonData.CANCEL_CLOSE);
+        dialog.getDialogPane().getButtonTypes().add(closeType);
+        dialog.getDialogPane().lookupButton(closeType).getStyleClass().add("btn-primary");
+        dialog.showAndWait();
+    }
+
+    private StackPane createToggleSwitch(boolean initial, Consumer<Boolean> onToggle) {
+        StackPane sw = new StackPane();
+        sw.getStyleClass().add("toggle-switch");
+        sw.setMinSize(40, 22);
+        sw.setPrefSize(40, 22);
+        sw.setMaxSize(40, 22);
+        sw.setFocusTraversable(false);
+
+        Region track = new Region();
+        track.getStyleClass().add("toggle-track");
+        track.setMinSize(40, 22);
+        track.setPrefSize(40, 22);
+        track.setMaxSize(40, 22);
+        Region thumb = new Region();
+        thumb.getStyleClass().add("toggle-thumb");
+        thumb.setMinSize(16, 16);
+        thumb.setPrefSize(16, 16);
+        thumb.setMaxSize(16, 16);
+        sw.getChildren().addAll(track, thumb);
+        if (initial) sw.getStyleClass().add("on");
+        alignToggleThumb(sw, thumb, initial);
+
+        sw.setOnMouseClicked(event -> {
+            boolean on = !sw.getStyleClass().contains("on");
+            sw.getStyleClass().remove("on");
+            if (on) sw.getStyleClass().add("on");
+            alignToggleThumb(sw, thumb, on);
+            if (onToggle != null) onToggle.accept(on);
+        });
+        return sw;
+    }
+
+    private static void alignToggleThumb(StackPane sw, Region thumb, boolean on) {
+        StackPane.setAlignment(thumb, on ? Pos.CENTER_RIGHT : Pos.CENTER_LEFT);
+        StackPane.setMargin(thumb, new Insets(0, 3, 0, 3));
+    }
+
+    private void choosePluginFile(TextField pathField, VBox panel) {
+        FileChooser chooser = new FileChooser();
+        chooser.setTitle("选择插件");
+        chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("Conck 插件 (*.jar)", "*.jar"));
+        File file = chooser.showOpenDialog(primaryStage);
+        if (file == null) return;
+        pathField.setText(file.getAbsolutePath());
+        installPluginFromPath(file.getAbsolutePath(), panel);
+    }
+
+    private void installPluginFromPath(String rawPath, VBox panel) {
+        String path = rawPath == null ? "" : rawPath.trim();
+        if (path.length() >= 2 && path.startsWith("\"") && path.endsWith("\"")) {
+            path = path.substring(1, path.length() - 1);
+        }
+        if (path.isEmpty()) {
+            Alert warning = new Alert(Alert.AlertType.WARNING,
+                    "请输入插件文件的本地路径，或点击“导入”选择文件。");
+            styleDialog(warning);
+            warning.showAndWait();
+            return;
+        }
+        try {
+            List<PluginInfo> installed = pluginManager.installPlugin(Path.of(path));
+            List<String> names = installed.stream().map(PluginInfo::displayName).toList();
+            Alert success = new Alert(Alert.AlertType.INFORMATION,
+                    "插件导入成功：" + String.join("、", names));
+            styleDialog(success);
+            success.showAndWait();
+            buildPluginPanel(panel);
+        } catch (Exception ex) {
+            Alert error = new Alert(Alert.AlertType.ERROR, "插件导入失败：" + shortMessage(ex));
+            styleDialog(error);
+            error.showAndWait();
+        }
+    }
+
+    private void showManagePluginsDialog() {
+        Dialog<Void> dialog = new Dialog<>();
+        styleDialog(dialog);
+        dialog.setTitle("管理插件");
+        dialog.setHeaderText("非官方插件");
+        dialog.getDialogPane().setPrefWidth(480);
+
+        VBox list = new VBox(4);
+        list.getStyleClass().add("plugin-manage-list");
+        buildManageRows(list);
+        ScrollPane scroll = new ScrollPane(list);
+        scroll.getStyleClass().add("plugin-manage-scroll");
+        scroll.setFitToWidth(true);
+        scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        scroll.setPrefViewportWidth(420);
+        scroll.setPrefViewportHeight(320);
+        dialog.getDialogPane().setContent(scroll);
+
+        ButtonType closeType = new ButtonType("关闭", ButtonBar.ButtonData.CANCEL_CLOSE);
+        dialog.getDialogPane().getButtonTypes().add(closeType);
+        dialog.getDialogPane().lookupButton(closeType).getStyleClass().add("btn-primary");
+        dialog.showAndWait();
+    }
+
+    private void buildManageRows(VBox list) {
+        list.getChildren().clear();
+        List<PluginInfo> external = pluginManager.externalPlugins();
+        if (external.isEmpty()) {
+            Label empty = new Label("暂无非官方插件");
+            empty.getStyleClass().add("tag-empty");
+            empty.setPadding(new Insets(8));
+            list.getChildren().add(empty);
+            return;
+        }
+
+        for (PluginInfo info : external) {
+            VBox texts = new VBox(1);
+            Label name = new Label(info.displayName());
+            name.getStyleClass().add("plugin-name");
+            Label meta = new Label("id: " + info.id() + "  ·  " + extensionsText(info));
+            meta.getStyleClass().add("plugin-meta");
+            texts.getChildren().addAll(name, meta);
+            HBox.setHgrow(texts, Priority.ALWAYS);
+
+            Button enableButton = new Button();
+            enableButton.getStyleClass().addAll("plugin-action-button", "plugin-enable-button");
+            updatePluginEnableButton(enableButton, info);
+            enableButton.setOnAction(e -> {
+                boolean next = !pluginManager.isEnabled(info);
+                pluginManager.setEnabled(info, next);
+                updatePluginEnableButton(enableButton, info);
+                if (info.isTheme()) applyCurrentTheme(true);
+            });
+
+            Button deleteButton = new Button();
+            deleteButton.getStyleClass().addAll("plugin-action-button", "plugin-delete-button");
+            deleteButton.setGraphic(pluginTrashIcon());
+            deleteButton.setTooltip(new Tooltip("删除插件"));
+            deleteButton.setOnAction(e -> {
+                Alert confirm = new Alert(Alert.AlertType.CONFIRMATION,
+                        "确定要删除插件“" + info.displayName() + "”吗？");
+                styleDialog(confirm);
+                confirm.setTitle("删除插件");
+                confirm.setHeaderText(null);
+                ButtonType deleteType = new ButtonType("删除", ButtonBar.ButtonData.OK_DONE);
+                ButtonType cancelType = new ButtonType("取消", ButtonBar.ButtonData.CANCEL_CLOSE);
+                confirm.getButtonTypes().setAll(cancelType, deleteType);
+                confirm.getDialogPane().lookupButton(deleteType).getStyleClass().add("btn-danger");
+                confirm.getDialogPane().lookupButton(cancelType).getStyleClass().add("btn-ghost");
+                confirm.showAndWait().ifPresent(result -> {
+                    if (result == deleteType) {
+                        try {
+                            pluginManager.removeExternalPlugin(info);
+                            buildManageRows(list);
+                            if (info.isTheme()) applyCurrentTheme(true);
+                        } catch (Exception ex) {
+                            Alert error = new Alert(Alert.AlertType.ERROR,
+                                    "删除插件失败：" + shortMessage(ex));
+                            styleDialog(error);
+                            error.showAndWait();
+                        }
+                    }
+                });
+            });
+
+            HBox row = new HBox(10, texts, enableButton, deleteButton);
+            row.setAlignment(Pos.CENTER_LEFT);
+            row.getStyleClass().add("plugin-row");
+            list.getChildren().add(row);
+        }
+    }
+
+    private void updatePluginEnableButton(Button button, PluginInfo info) {
+        boolean enabled = pluginManager.isEnabled(info);
+        button.setGraphic(enabled ? pluginCircleIcon(false) : pluginCircleIcon(true));
+        button.setTooltip(new Tooltip(enabled ? "已启用，点击禁用" : "已禁用，点击启用"));
+    }
+
+    private static Node pluginCircleIcon(boolean plus) {
+        Circle circle = new Circle(9);
+        circle.getStyleClass().add("plugin-icon-circle");
+        Line horizontal = new Line(-4, 0, 4, 0);
+        horizontal.getStyleClass().add("plugin-icon-line");
+        Group group = new Group(circle, horizontal);
+        if (plus) {
+            Line vertical = new Line(0, -4, 0, 4);
+            vertical.getStyleClass().add("plugin-icon-line");
+            group.getChildren().add(vertical);
+        }
+        return group;
+    }
+
+    private static Node pluginTrashIcon() {
+        SVGPath path = new SVGPath();
+        path.setContent("M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM8 9h8v10H8V9zm7.5-5l-1-1h-5l-1 1H5v2h14V4h-3.5z");
+        path.getStyleClass().add("plugin-icon-svg");
+        path.setScaleX(0.85);
+        path.setScaleY(0.85);
+        return path;
+    }
+
+    private void showCustomThemeDialog() {
+        Dialog<Map<Theme.Part, String>> dialog = new Dialog<>();
+        styleDialog(dialog);
+        dialog.setTitle("自定义");
+        dialog.setHeaderText("自定义配色");
+        dialog.getDialogPane().setPrefWidth(460);
+
+        Map<Theme.Part, String> initial = Theme.copyOf(currentColors);
+        VBox rows = new VBox(8);
+        rows.getStyleClass().add("theme-color-list");
+        Map<Theme.Part, ColorPicker> pickers = new EnumMap<>(Theme.Part.class);
+        for (Theme.Part part : Theme.Part.values()) {
+            Label label = new Label(part.label());
+            label.getStyleClass().add("theme-color-label");
+            label.setMaxWidth(Double.MAX_VALUE);
+            HBox.setHgrow(label, Priority.ALWAYS);
+            ColorPicker picker = new ColorPicker(Color.web(initial.get(part)));
+            picker.getStyleClass().add("theme-color-picker");
+            picker.setPrefWidth(150);
+            pickers.put(part, picker);
+            HBox row = new HBox(12, label, picker);
+            row.setAlignment(Pos.CENTER_LEFT);
+            rows.getChildren().add(row);
+        }
+
+        ScrollPane scroll = new ScrollPane(rows);
+        scroll.getStyleClass().add("theme-custom-scroll");
+        scroll.setFitToWidth(true);
+        scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        scroll.setPrefViewportHeight(360);
+        dialog.getDialogPane().setContent(scroll);
+
+        ButtonType okType = new ButtonType("应用", ButtonBar.ButtonData.OK_DONE);
+        ButtonType cancelType = new ButtonType("取消", ButtonBar.ButtonData.CANCEL_CLOSE);
+        dialog.getDialogPane().getButtonTypes().addAll(cancelType, okType);
+        Node okButton = dialog.getDialogPane().lookupButton(okType);
+        okButton.getStyleClass().add("btn-primary");
+        dialog.getDialogPane().lookupButton(cancelType).getStyleClass().add("btn-ghost");
+        ((Button) okButton).setDefaultButton(true);
+
+        dialog.setResultConverter(btn -> {
+            if (btn != okType) return null;
+            Map<Theme.Part, String> colors = new EnumMap<>(Theme.Part.class);
+            for (Map.Entry<Theme.Part, ColorPicker> entry : pickers.entrySet()) {
+                colors.put(entry.getKey(), toHex(entry.getValue().getValue()));
+            }
+            return colors;
+        });
+
+        dialog.showAndWait().ifPresent(colors -> {
+            customColors = Theme.copyOf(colors);
+            themeMode = Theme.Mode.CUSTOM;
+            applyCurrentTheme(true);
+        });
+    }
+
+    private static String toHex(Color color) {
+        return String.format("#%02x%02x%02x",
+                Math.round(color.getRed() * 255),
+                Math.round(color.getGreen() * 255),
+                Math.round(color.getBlue() * 255));
+    }
+
     /* ===================== 添加 / 编辑表单 ===================== */
 
     private void styleDialog(Dialog<?> dialog) {
@@ -1016,6 +1966,17 @@ public class App extends Application {
         pane.setPrefWidth(440);
         if (stylesheetUrl != null) {
             pane.getStylesheets().add(stylesheetUrl);
+        }
+        if (themeStylesheetUrl != null) {
+            pane.sceneProperty().addListener((obs, oldScene, newScene) -> {
+                if (newScene != null && themeStylesheetUrl != null
+                        && !newScene.getStylesheets().contains(themeStylesheetUrl)) {
+                    newScene.getStylesheets().add(themeStylesheetUrl);
+                }
+            });
+            if (pane.getScene() != null) {
+                pane.getScene().getStylesheets().add(themeStylesheetUrl);
+            }
         }
         if (dialog instanceof Alert) {
             ((Alert) dialog).setHeaderText(null);

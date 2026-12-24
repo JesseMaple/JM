@@ -462,3 +462,168 @@
     -fx-background-color: #eff6ff;
     -fx-text-fill: #045cad;
 }
+/* ===================== 设置弹窗 ===================== */
+.settings-sidebar {
+    -fx-background-color: #f1f5f9;
+    -fx-background-radius: 12px;
+    -fx-padding: 10px 8px 10px 8px;
+}
+
+.settings-nav-item {
+    -fx-background-color: transparent;
+    -fx-background-radius: 8px;
+    -fx-border-color: transparent;
+    -fx-text-fill: #475569;
+    -fx-font-weight: normal;
+    -fx-font-size: 13px;
+    -fx-padding: 8px 10px 8px 10px;
+    -fx-alignment: CENTER_LEFT;
+    -fx-effect: null;
+    -fx-cursor: hand;
+}
+.settings-nav-item.selected {
+    -fx-background-color: #ffffff;
+    -fx-text-fill: #0f172a;
+    -fx-font-weight: bold;
+    -fx-effect: dropshadow(gaussian, rgba(15, 23, 42, 0.08), 8, 0, 0, 2);
+}
+
+.settings-panel {
+    -fx-padding: 4px 0 0 14px;
+}
+
+.settings-heading {
+    -fx-font-size: 16px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #0f172a;
+}
+
+.settings-hint {
+    -fx-font-size: 12px;
+    -fx-text-fill: #64748b;
+    -fx-line-spacing: 3px;
+}
+
+.theme-choice {
+    -fx-background-color: #ffffff;
+    -fx-border-color: #dbe4ee;
+    -fx-border-radius: 9px;
+    -fx-background-radius: 9px;
+    -fx-text-fill: #475569;
+    -fx-font-size: 12px;
+    -fx-font-weight: normal;
+    -fx-padding: 7px 11px 7px 11px;
+    -fx-effect: null;
+}
+.theme-choice:hover {
+    -fx-background-color: #f1f5f9;
+    -fx-border-color: #bfdbfe;
+}
+.theme-choice.selected {
+    -fx-background-color: #0ea5e9;
+    -fx-border-color: transparent;
+    -fx-text-fill: #ffffff;
+    -fx-font-weight: bold;
+}
+
+.theme-custom-scroll,
+.theme-custom-scroll .viewport {
+    -fx-background-color: transparent;
+    -fx-padding: 0;
+}
+
+.theme-color-list {
+    -fx-padding: 2px 4px 2px 2px;
+}
+
+.theme-color-label {
+    -fx-text-fill: #334155;
+    -fx-font-size: 12px;
+}
+
+/* ===================== 设置里的插件页 ===================== */
+.plugin-section-title {
+    -fx-font-size: 12px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #64748b;
+    -fx-padding: 4px 0 0 0;
+}
+
+.plugin-row {
+    -fx-padding: 5px 4px 5px 4px;
+    -fx-background-radius: 8px;
+}
+.plugin-row:hover {
+    -fx-background-color: #f8fbff;
+}
+
+.plugin-name {
+    -fx-font-size: 13px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #1e293b;
+}
+
+.plugin-meta {
+    -fx-font-size: 11px;
+    -fx-text-fill: #94a3b8;
+}
+
+.plugin-list-scroll,
+.plugin-list-scroll .viewport,
+.plugin-manage-scroll,
+.plugin-manage-scroll .viewport,
+.plugin-settings-scroll,
+.plugin-settings-scroll .viewport {
+    -fx-background-color: transparent;
+    -fx-padding: 0;
+}
+
+.toggle-switch {
+    -fx-cursor: hand;
+}
+.toggle-track {
+    -fx-background-color: #dbe4ee;
+    -fx-background-radius: 999px;
+}
+.toggle-thumb {
+    -fx-background-color: #ffffff;
+    -fx-background-radius: 999px;
+    -fx-effect: dropshadow(gaussian, rgba(15, 23, 42, 0.22), 4, 0, 0, 1);
+}
+.toggle-switch.on .toggle-track {
+    -fx-background-color: #0ea5e9;
+}
+
+.plugin-action-button {
+    -fx-background-color: transparent;
+    -fx-background-radius: 999px;
+    -fx-border-color: transparent;
+    -fx-padding: 4px;
+    -fx-effect: null;
+    -fx-cursor: hand;
+    -fx-min-width: 28px;
+    -fx-min-height: 28px;
+    -fx-pref-width: 28px;
+    -fx-pref-height: 28px;
+}
+.plugin-action-button:hover {
+    -fx-background-color: #e0f2fe;
+}
+.plugin-icon-circle {
+    -fx-fill: transparent;
+    -fx-stroke: #64748b;
+    -fx-stroke-width: 1.6px;
+}
+.plugin-icon-line {
+    -fx-stroke: #64748b;
+    -fx-stroke-width: 1.6px;
+}
+.plugin-icon-svg {
+    -fx-fill: #64748b;
+}
+.plugin-delete-button:hover {
+    -fx-background-color: #fee2e2;
+}
+.plugin-delete-button:hover .plugin-icon-svg {
+    -fx-fill: #b91c1c;
+}

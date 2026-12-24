@@ -1,3 +1,6 @@
 .idea/
 target/
 dist/
+plugins/*.jar
+plugin-example/build/
+freestyle-plugin/build/
