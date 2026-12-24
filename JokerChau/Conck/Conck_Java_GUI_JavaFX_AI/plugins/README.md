@@ -121,6 +121,14 @@ default void onDeactivated() {}                          // 切换到其他主�
 AnimationTimer、挂自己的动态样式表，在 `onDeactivated` 中停止动画并清理样式表。
 `freestyle-plugin/` 是一个使用这些钩子的完整示例。
 
+主题插件还可以实现 `com.main.api.SettingsSectionProvider`，
+返回 `SettingsSection(id, title, Node 工厂)`，主程序会把它们作为设置窗口左侧栏的新页面
+（例如 FreeStyle 的“Agent接入”）。`ThemePlugin.mainActions()` 可以返回 `MainAction`，
+主程序会在“刷新”按钮右侧插入按钮，并可把 `visible` 绑定到插件的 `BooleanProperty`。
+独立的 `UiExtensionPlugin` 则可以不带主题，直接贡献设置页和主界面按钮：
+`agent-plugin/`（`plugins/agent-access.jar`）的 Agent接入/聊天窗口就使用了这套钩子。
+FreeStyle 本身只是一个主题与 UI 插件。
+
 ## 插件设置界面（ConfigurablePlugin）
 
 任何插件实现对象（`ContactFormat`、`ContactAction` 或 `ThemePlugin`）都可以额外实现

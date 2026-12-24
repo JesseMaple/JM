@@ -1,15 +1,5 @@
 [
   {
-    "name": "JokerChau",
-    "gender": "",
-    "numbers": [],
-    "addresses": [],
-    "emails": [],
-    "tags": [
-      "自己"
-    ]
-  },
-  {
     "name": "JesseMaple",
     "gender": "",
     "numbers": [],
@@ -18,5 +8,15 @@
     "tags": [
       "老婆"
     ]
+  },
+  {
+    "name": "JokerChau",
+    "gender": "",
+    "numbers": [
+      "1"
+    ],
+    "addresses": [],
+    "emails": [],
+    "tags": []
   }
 ]

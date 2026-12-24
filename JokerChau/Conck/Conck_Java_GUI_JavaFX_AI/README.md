@@ -16,6 +16,8 @@
 - **右键动作插件钩子**：外部 jar 可实现 `ContactAction`，在联系人右键菜单中增加动作项（目前只预留接口与加载机制）。
 - **主题与 UI 插件**：`ThemePlugin` 可贡献主题配色与额外 CSS（UI 效果）；任意插件可实现 `ConfigurablePlugin` 在设置页提供自己的设置界面。
 - **FreeStyle 插件**：示例主题与 UI 插件，提供六种预设、背景图片与透明度、流星/飘雪/绵雨动态效果，以及毛玻璃/液体玻璃控件样式（`plugins/freestyle.jar`，源码在 `freestyle-plugin/`）。
+- **本地 Agent 接口**：启动后监听 `127.0.0.1` 的 HTTP JSON 服务，支持查询/添加/修改/加标签/删除联系人；每次请求会先弹出“提示”同意窗口。说明见 [`AGENT_API.md`](AGENT_API.md)。
+- **Agent接入 独立插件**：`plugins/agent-access.jar`（源码 `agent-plugin/`）提供“Agent接入”设置页；填入 DeepSeek API Key、自动识别并选择模型后，主界面“刷新”右侧会出现“Agent”聊天窗口。它与 FreeStyle 主题插件相互独立。
 
 ## 🛠️ 技术栈
 - **JDK**：25
@@ -35,12 +37,18 @@ jonck/
         │   └── com/main/
         │       ├── App.java              # JavaFX 主入口与 UI 逻辑
         │       ├── Launcher.java         # 仅用于打包 JAR 时的启动类
+        │       ├── agent/
+        │       │   ├── AgentHost.java               # Agent 操作回调接口
+        │       │   └── AgentServer.java             # 本地 HTTP 服务与确认/执行调度
         │       ├── api/
         │       │   ├── ContactFormat.java          # 导入导出格式插件接口
         │       │   ├── ContactAction.java          # 右键动作插件接口
         │       │   ├── ThemePlugin.java            # 主题与 UI 插件接口
         │       │   ├── ThemeVariant.java           # 主题变体（颜色 + 额外 CSS）
-        │       │   └── ConfigurablePlugin.java     # 插件设置界面接口
+        │       │   ├── ConfigurablePlugin.java     # 插件设置界面接口
+        │       │   ├── SettingsSectionProvider.java # 设置页贡献钩子
+        │       │   ├── MainAction.java             # 主界面按钮钩子
+        │       │   └── UiExtensionPlugin.java      # 独立界面扩展插件
         │       ├── format/
         │       │   ├── JsonContactFormat.java      # 内置 JSON 格式插件
         │       │   └── VCardContactFormat.java     # 内置 vCard 格式插件
@@ -60,6 +68,8 @@ jonck/
         └── resources/
             └── style.css                 # JavaFX CSS 样式表
 plugin-example/                            # CSV 格式插件示例源码
+freestyle-plugin/                          # FreeStyle 主题/UI 插件源码
+agent-plugin/                              # 独立 Agent接入 插件源码
 plugins/README.md                          # 插件开发与放置说明
 ```
 

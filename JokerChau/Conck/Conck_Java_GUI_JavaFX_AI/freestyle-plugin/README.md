@@ -23,7 +23,10 @@
 ## 使用
 
 1. 打开设置 → 主题，在“主题与UI插件”区域点击 `FreeStyle · FreeStyle`；
-2. 打开设置 → 插件，在 `FreeStyle` 那一行点“设置”调整预设、背景、动态效果和控件样式。
+2. 打开设置 → 插件，在 `FreeStyle` 那一行点“设置”调整预设、背景、动态效果和控件样式；
+
+Agent 接入是一个独立插件（`plugins/agent-access.jar`，源码在 `agent-plugin/`），
+不属于 FreeStyle。
 
 ## 构建
 
