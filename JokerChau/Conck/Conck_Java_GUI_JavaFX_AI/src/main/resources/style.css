@@ -462,6 +462,35 @@
     -fx-background-color: #eff6ff;
     -fx-text-fill: #045cad;
 }
+
+/* ===================== “添加到”标签弹窗 ===================== */
+.tag-option-scroll,
+.tag-option-scroll .viewport {
+    -fx-background-color: transparent;
+    -fx-padding: 0;
+}
+
+.tag-option-pane {
+    -fx-padding: 4px 2px 4px 2px;
+}
+
+.tag-option-button {
+    -fx-background-color: #eef2ff;
+    -fx-text-fill: #4f46e5;
+    -fx-background-radius: 999px;
+    -fx-border-radius: 999px;
+    -fx-border-color: transparent;
+    -fx-padding: 5px 12px 5px 12px;
+    -fx-font-size: 12px;
+    -fx-font-weight: bold;
+    -fx-effect: null;
+    -fx-cursor: hand;
+}
+.tag-option-button:hover {
+    -fx-background-color: #e0e7ff;
+    -fx-text-fill: #3730a3;
+}
+
 /* ===================== 设置弹窗 ===================== */
 .settings-sidebar {
     -fx-background-color: #f1f5f9;

@@ -1043,11 +1043,14 @@ public class App extends Application {
         MenuItem editItem = new MenuItem("修改");
         editItem.setOnAction(e -> showEditDialog(contact));
 
+        MenuItem addToItem = new MenuItem("添加到");
+        addToItem.setOnAction(e -> showAddToTagDialog(contact));
+
         MenuItem deleteItem = new MenuItem("删除");
         deleteItem.getStyleClass().add("danger-menu-item");
         deleteItem.setOnAction(e -> confirmDelete(contact));
 
-        menu.getItems().addAll(editItem, deleteItem);
+        menu.getItems().addAll(editItem, addToItem);
         List<ContactAction> actions = pluginManager.actions();
         if (!actions.isEmpty()) {
             menu.getItems().add(new SeparatorMenuItem());
@@ -1123,6 +1126,88 @@ public class App extends Application {
     }
 
     /* ===================== 标签弹窗 ===================== */
+
+    private void showAddToTagDialog(Contact contact) {
+        Dialog<List<String>> dialog = new Dialog<>();
+        styleDialog(dialog);
+        dialog.setTitle("添加到");
+        dialog.setHeaderText("给“" + (contact.name().isBlank() ? "未命名" : contact.name()) + "”添加标签");
+
+        TextArea tagArea = new TextArea(String.join("\n", contact.tags()));
+        tagArea.setPromptText("每行一个标签；也可以直接输入新标签");
+        tagArea.setPrefRowCount(5);
+        tagArea.setPrefHeight(120);
+        tagArea.setWrapText(false);
+        tagArea.getStyleClass().add("form-field");
+
+        LinkedHashSet<String> allTags = new LinkedHashSet<>();
+        for (Contact c : service.getContacts()) {
+            for (String tag : c.tags()) {
+                if (!tag.isBlank()) allTags.add(tag);
+            }
+        }
+
+        FlowPane tagButtons = new FlowPane(8, 8);
+        tagButtons.getStyleClass().add("tag-option-pane");
+        if (allTags.isEmpty()) {
+            Label none = new Label("暂无已有标签");
+            none.getStyleClass().add("tag-empty");
+            tagButtons.getChildren().add(none);
+        } else {
+            for (String tag : allTags) {
+                Button button = new Button(tag);
+                button.getStyleClass().add("tag-option-button");
+                button.setOnAction(e -> appendTagLine(tagArea, tag));
+                tagButtons.getChildren().add(button);
+            }
+        }
+
+        ScrollPane scroll = new ScrollPane(tagButtons);
+        scroll.getStyleClass().add("tag-option-scroll");
+        scroll.setFitToWidth(true);
+        scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        scroll.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
+        scroll.setPrefViewportHeight(140);
+
+        VBox content = new VBox(8,
+                fieldLabel("已有标签（点击按钮添加到下面的编辑框）"),
+                scroll,
+                fieldLabel("标签（每行一个，可自行输入）"),
+                tagArea);
+        content.getStyleClass().add("dialog-form");
+        dialog.getDialogPane().setContent(content);
+
+        ButtonType okType = new ButtonType("确定", ButtonBar.ButtonData.OK_DONE);
+        ButtonType cancelType = new ButtonType("取消", ButtonBar.ButtonData.CANCEL_CLOSE);
+        dialog.getDialogPane().getButtonTypes().addAll(cancelType, okType);
+        Node okButton = dialog.getDialogPane().lookupButton(okType);
+        okButton.getStyleClass().add("btn-primary");
+        dialog.getDialogPane().lookupButton(cancelType).getStyleClass().add("btn-ghost");
+        ((Button) okButton).setDefaultButton(true);
+
+        dialog.setResultConverter(btn -> btn == okType ? parseValues(tagArea.getText()) : null);
+        dialog.showAndWait().ifPresent(tags -> {
+            Contact updated = new Contact(
+                    contact.name(), contact.gender(),
+                    contact.numbers(), contact.addresses(), contact.emails(), tags);
+            if (service.update(contact, updated)) {
+                refreshTable(searchField.getText());
+            }
+        });
+    }
+
+    private static void appendTagLine(TextArea area, String tag) {
+        String text = area.getText() == null ? "" : area.getText();
+        for (String line : text.split("\\R", -1)) {
+            if (line.trim().equals(tag)) return;
+        }
+        if (!text.isEmpty() && !text.endsWith("\n") && !text.endsWith("\r")) {
+            area.appendText("\n");
+        }
+        area.appendText(tag);
+        area.positionCaret(area.getText().length());
+        area.requestFocus();
+    }
 
     private void showTagsDialog(Contact contact) {
         Dialog<Void> dialog = new Dialog<>();
