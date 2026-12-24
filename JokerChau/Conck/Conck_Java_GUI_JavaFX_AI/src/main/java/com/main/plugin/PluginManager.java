@@ -4,6 +4,7 @@ import com.main.api.ContactAction;
 import com.main.api.ContactFormat;
 import com.main.api.ThemePlugin;
 import com.main.api.ThemeVariant;
+import com.main.api.UiExtensionPlugin;
 import com.main.format.JsonContactFormat;
 import com.main.format.VCardContactFormat;
 import com.main.theme.Theme;
@@ -82,6 +83,14 @@ public class PluginManager {
                 .toList();
     }
 
+    /** 当前启用的独立界面扩展插件（例如 Agent接入）。 */
+    public List<UiExtensionPlugin> uiPlugins() {
+        return plugins.stream()
+                .filter(p -> p.enabled() && p.ui() != null)
+                .map(PluginInfo::ui)
+                .toList();
+    }
+
     public List<PluginInfo> allPlugins() {
         return List.copyOf(plugins);
     }
@@ -128,7 +137,9 @@ public class PluginManager {
     }
 
     private static String registryKey(PluginInfo info) {
-        String kind = info.theme() != null ? "theme" : info.action() != null ? "action" : "format";
+        String kind = info.theme() != null ? "theme"
+                : info.action() != null ? "action"
+                : info.ui() != null ? "ui" : "format";
         return registryKey(kind, info.id());
     }
 
@@ -139,6 +150,7 @@ public class PluginManager {
     private static String prefPrefix(PluginInfo info) {
         if (info.theme() != null) return "plugin.theme.enabled.";
         if (info.action() != null) return "plugin.action.enabled.";
+        if (info.ui() != null) return "plugin.ui.enabled.";
         return "plugin.enabled.";
     }
 
@@ -160,7 +172,7 @@ public class PluginManager {
     }
 
     private void registerBuiltIn(ContactFormat format) {
-        PluginInfo info = new PluginInfo(format, null, null, true, null, null,
+        PluginInfo info = new PluginInfo(format, null, null, null, true, null, null,
                 prefsEnabled("plugin.enabled.", format.id()));
         plugins.add(info);
         byKey.put(registryKey(info), info);
@@ -210,8 +222,13 @@ public class PluginManager {
                 ServiceLoader.load(ThemePlugin.class, loader).iterator();
         while (themeIterator.hasNext()) foundThemes.add(themeIterator.next());
 
-        if (foundFormats.isEmpty() && foundActions.isEmpty() && foundThemes.isEmpty()) {
-            throw new IllegalArgumentException("jar 里没有提供 ContactFormat、ContactAction 或 ThemePlugin 实现");
+        List<UiExtensionPlugin> foundUis = new ArrayList<>();
+        Iterator<UiExtensionPlugin> uiIterator =
+                ServiceLoader.load(UiExtensionPlugin.class, loader).iterator();
+        while (uiIterator.hasNext()) foundUis.add(uiIterator.next());
+
+        if (foundFormats.isEmpty() && foundActions.isEmpty() && foundThemes.isEmpty() && foundUis.isEmpty()) {
+            throw new IllegalArgumentException("jar 里没有提供受支持的插件实现");
         }
 
         Set<String> localKeys = new HashSet<>();
@@ -222,7 +239,7 @@ public class PluginManager {
             if (byKey.containsKey(key) || !localKeys.add(key)) {
                 throw new IllegalArgumentException("格式 id 重复：" + format.id());
             }
-            pending.add(new PluginInfo(format, null, null, false, jar, loader,
+            pending.add(new PluginInfo(format, null, null, null, false, jar, loader,
                     prefsEnabled("plugin.enabled.", format.id())));
         }
         for (ContactAction action : foundActions) {
@@ -231,7 +248,7 @@ public class PluginManager {
             if (byKey.containsKey(key) || !localKeys.add(key)) {
                 throw new IllegalArgumentException("动作 id 重复：" + action.id());
             }
-            pending.add(new PluginInfo(null, action, null, false, jar, loader,
+            pending.add(new PluginInfo(null, action, null, null, false, jar, loader,
                     prefsEnabled("plugin.action.enabled.", action.id())));
         }
         for (ThemePlugin theme : foundThemes) {
@@ -240,8 +257,17 @@ public class PluginManager {
             if (byKey.containsKey(key) || !localKeys.add(key)) {
                 throw new IllegalArgumentException("主题插件 id 重复：" + theme.id());
             }
-            pending.add(new PluginInfo(null, null, theme, false, jar, loader,
+            pending.add(new PluginInfo(null, null, theme, null, false, jar, loader,
                     prefsEnabled("plugin.theme.enabled.", theme.id())));
+        }
+        for (UiExtensionPlugin ui : foundUis) {
+            validateUi(ui);
+            String key = registryKey("ui", ui.id());
+            if (byKey.containsKey(key) || !localKeys.add(key)) {
+                throw new IllegalArgumentException("界面扩展插件 id 重复：" + ui.id());
+            }
+            pending.add(new PluginInfo(null, null, null, ui, false, jar, loader,
+                    prefsEnabled("plugin.ui.enabled.", ui.id())));
         }
 
         for (PluginInfo info : pending) {
@@ -294,6 +320,14 @@ public class PluginManager {
                     throw new IllegalArgumentException("主题颜色格式不正确：" + entry.getValue());
                 }
             }
+        }
+    }
+
+    private static void validateUi(UiExtensionPlugin ui) {
+        if (ui == null) throw new IllegalArgumentException("插件返回了 null 界面扩展实例");
+        if (ui.id() == null || ui.id().isBlank()
+                || ui.displayName() == null || ui.displayName().isBlank()) {
+            throw new IllegalArgumentException("界面扩展插件缺少 id / displayName");
         }
     }
 

@@ -3,6 +3,7 @@ package com.main.plugin;
 import com.main.api.ContactAction;
 import com.main.api.ContactFormat;
 import com.main.api.ThemePlugin;
+import com.main.api.UiExtensionPlugin;
 
 import java.net.URLClassLoader;
 import java.nio.file.Path;
@@ -12,16 +13,19 @@ public final class PluginInfo {
     private final ContactFormat format;
     private final ContactAction action;
     private final ThemePlugin theme;
+    private final UiExtensionPlugin ui;
     private final boolean official;
     private final Path sourceJar;
     private final URLClassLoader classLoader;
     private boolean enabled;
 
-    PluginInfo(ContactFormat format, ContactAction action, ThemePlugin theme, boolean official,
+    PluginInfo(ContactFormat format, ContactAction action, ThemePlugin theme, UiExtensionPlugin ui,
+               boolean official,
                Path sourceJar, URLClassLoader classLoader, boolean enabled) {
         this.format = format;
         this.action = action;
         this.theme = theme;
+        this.ui = ui;
         this.official = official;
         this.sourceJar = sourceJar;
         this.classLoader = classLoader;
@@ -31,13 +35,15 @@ public final class PluginInfo {
     public String id() {
         if (format != null) return format.id();
         if (action != null) return action.id();
-        return theme.id();
+        if (theme != null) return theme.id();
+        return ui.id();
     }
 
     public String displayName() {
         if (format != null) return format.displayName();
         if (action != null) return action.displayName();
-        return theme.displayName();
+        if (theme != null) return theme.displayName();
+        return ui.displayName();
     }
 
     public ContactFormat format() {
@@ -52,6 +58,10 @@ public final class PluginInfo {
         return theme;
     }
 
+    public UiExtensionPlugin ui() {
+        return ui;
+    }
+
     public boolean isAction() {
         return action != null;
     }
@@ -60,11 +70,16 @@ public final class PluginInfo {
         return theme != null;
     }
 
+    public boolean isUi() {
+        return ui != null;
+    }
+
     /** 该条目实际实现的插件对象（格式 / 动作 / 主题之一）。 */
     public Object implementation() {
         if (format != null) return format;
         if (action != null) return action;
-        return theme;
+        if (theme != null) return theme;
+        return ui;
     }
 
     public boolean official() {

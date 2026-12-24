@@ -42,4 +42,9 @@ public interface ThemePlugin {
 
     /** 当主程序离开该主题插件（切换到浅色/深色/自定义等）时调用。 */
     default void onDeactivated() {}
+
+    /** 可选：返回要追加到主界面“刷新”按钮右侧的插件操作按钮。 */
+    default List<MainAction> mainActions() {
+        return List.of();
+    }
 }

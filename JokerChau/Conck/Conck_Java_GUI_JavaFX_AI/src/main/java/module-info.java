@@ -13,5 +13,6 @@ module com.main {
     uses com.main.api.ContactFormat;
     uses com.main.api.ContactAction;
     uses com.main.api.ThemePlugin;
+    uses com.main.api.UiExtensionPlugin;
     opens com.main.model to com.google.gson;
 }

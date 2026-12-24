@@ -9,6 +9,9 @@ import com.google.gson.JsonParser;
 import com.main.api.ContactAction;
 import com.main.api.ContactFormat;
 import com.main.api.ConfigurablePlugin;
+import com.main.api.MainAction;
+import com.main.api.SettingsSection;
+import com.main.api.SettingsSectionProvider;
 import com.main.api.ThemePlugin;
 import com.main.api.ThemeVariant;
 import com.main.agent.AgentHost;
@@ -125,6 +128,9 @@ public class App extends Application {
     private Node pluginBackgroundLayer;
     private Node pluginForegroundLayer;
     private AgentServer agentServer;
+    private HBox mainActionRow;
+    private Button refreshBtn;
+    private final List<Node> pluginActionButtons = new ArrayList<>();
     private String themeStylesheetUrl;
     private Path themeStylesheetPath;
     private Timeline systemThemeTimer;
@@ -149,7 +155,7 @@ public class App extends Application {
         Button deleteBtn = new Button("删除");
         Button sortByNameBtn = new Button("按姓名排序");
         Button sortByNumberBtn = new Button("按号码排序");
-        Button refreshBtn = new Button("刷新");
+        refreshBtn = new Button("刷新");
 
         addBtn.getStyleClass().add("btn-primary");
         importBtn.getStyleClass().add("btn-secondary");
@@ -182,6 +188,8 @@ public class App extends Application {
         HBox.setHgrow(spacer, Priority.ALWAYS);
         HBox actionRow = new HBox(10, sortByNameBtn, sortByNumberBtn, refreshBtn, spacer, countLabel);
         actionRow.setAlignment(Pos.CENTER_LEFT);
+        mainActionRow = actionRow;
+        updatePluginMainActions();
 
         VBox header = new VBox(12, brandLine, searchRow, actionRow);
         header.getStyleClass().add("header-bar");
@@ -1608,6 +1616,7 @@ public class App extends Application {
         } catch (Exception ex) {
             System.err.println("Theme plugin activation failed: " + ex.getMessage());
         }
+        updatePluginMainActions();
     }
 
     private void attachPluginLayers() {
@@ -1635,6 +1644,36 @@ public class App extends Application {
         activeThemePlugin = null;
         pluginBackgroundLayer = null;
         pluginForegroundLayer = null;
+        updatePluginMainActions();
+    }
+
+    private void updatePluginMainActions() {
+        if (mainActionRow != null) mainActionRow.getChildren().removeAll(pluginActionButtons);
+        pluginActionButtons.clear();
+        if (mainActionRow == null || refreshBtn == null) return;
+        List<MainAction> actions = new ArrayList<>();
+        if (activeThemePlugin != null) actions.addAll(activeThemePlugin.mainActions());
+        if (pluginManager != null) {
+            for (PluginInfo info : pluginManager.allPlugins()) {
+                if (info.enabled() && info.ui() != null) actions.addAll(info.ui().mainActions());
+            }
+        }
+        int insertAt = mainActionRow.getChildren().indexOf(refreshBtn) + 1;
+        for (MainAction action : actions) {
+            Button button = new Button(action.title());
+            button.getStyleClass().add("btn-ghost");
+            if (action.visible() != null) {
+                button.visibleProperty().bind(action.visible());
+                button.managedProperty().bind(action.visible());
+            }
+            button.setOnAction(e -> action.onAction().run());
+            if (insertAt >= 0 && insertAt <= mainActionRow.getChildren().size()) {
+                mainActionRow.getChildren().add(insertAt++, button);
+            } else {
+                mainActionRow.getChildren().add(button);
+            }
+            pluginActionButtons.add(button);
+        }
     }
 
     private void replaceThemeStylesheet(String css) {
@@ -1743,19 +1782,44 @@ public class App extends Application {
         Button themeNav = settingsNavButton("主题");
         Button pluginNav = settingsNavButton("插件");
         side.getChildren().addAll(themeNav, pluginNav);
+        List<Button> navButtons = new ArrayList<>(List.of(themeNav, pluginNav));
 
         VBox panel = new VBox(14);
         panel.getStyleClass().add("settings-panel");
         buildThemePanel(panel);
-        selectSettingsNav(themeNav, themeNav, pluginNav);
+        selectSettingsNav(themeNav, navButtons.toArray(new Button[0]));
         themeNav.setOnAction(e -> {
-            selectSettingsNav(themeNav, themeNav, pluginNav);
+            selectSettingsNav(themeNav, navButtons.toArray(new Button[0]));
             buildThemePanel(panel);
         });
         pluginNav.setOnAction(e -> {
-            selectSettingsNav(pluginNav, themeNav, pluginNav);
+            selectSettingsNav(pluginNav, navButtons.toArray(new Button[0]));
             buildPluginPanel(panel);
         });
+
+        for (PluginInfo info : pluginManager.externalPlugins()) {
+            if (!info.enabled()) continue;
+            List<SettingsSection> sections = null;
+            try {
+                if (info.ui() != null) {
+                    sections = info.ui().settingsSections();
+                } else if (info.theme() != null && info.theme() instanceof SettingsSectionProvider provider) {
+                    sections = provider.settingsSections();
+                }
+            } catch (Exception ex) {
+                continue;
+            }
+            if (sections == null) continue;
+            for (SettingsSection section : sections) {
+                Button sectionButton = settingsNavButton(section.title());
+                side.getChildren().add(sectionButton);
+                navButtons.add(sectionButton);
+                sectionButton.setOnAction(e -> {
+                    selectSettingsNav(sectionButton, navButtons.toArray(new Button[0]));
+                    showSettingsSection(panel, section);
+                });
+            }
+        }
 
         grid.add(side, 0, 0);
         grid.add(panel, 1, 0);
@@ -1765,6 +1829,24 @@ public class App extends Application {
         dialog.getDialogPane().getButtonTypes().add(closeType);
         dialog.getDialogPane().lookupButton(closeType).getStyleClass().add("btn-primary");
         dialog.showAndWait();
+    }
+
+    private void showSettingsSection(VBox panel, SettingsSection section) {
+        panel.getChildren().clear();
+        try {
+            Node content = section.contentFactory().get();
+            if (content == null) {
+                Label empty = new Label("该插件没有提供此设置页");
+                empty.getStyleClass().add("tag-empty");
+                panel.getChildren().add(empty);
+            } else {
+                panel.getChildren().add(content);
+            }
+        } catch (Exception ex) {
+            Label error = new Label("插件设置页加载失败：" + shortMessage(ex));
+            error.getStyleClass().add("tag-empty");
+            panel.getChildren().add(error);
+        }
     }
 
     private Button settingsNavButton(String text) {
@@ -1927,6 +2009,7 @@ public class App extends Application {
                 enabled -> {
                     pluginManager.setEnabled(info, enabled);
                     if (info.isTheme()) applyCurrentTheme(true);
+                    if (info.isUi()) updatePluginMainActions();
                 });
 
         HBox row = new HBox(10, texts, spacer);
@@ -1946,6 +2029,7 @@ public class App extends Application {
 
     private static String extensionsText(PluginInfo info) {
         if (info.isAction()) return "右键动作";
+        if (info.isUi()) return "独立界面扩展 · 设置页 / 主界面按钮";
         if (info.isTheme()) {
             return "主题与UI · " + info.theme().themes().size() + " 个主题";
         }
@@ -2120,6 +2204,7 @@ public class App extends Application {
                 pluginManager.setEnabled(info, next);
                 updatePluginEnableButton(enableButton, info);
                 if (info.isTheme()) applyCurrentTheme(true);
+                if (info.isUi()) updatePluginMainActions();
             });
 
             Button deleteButton = new Button();
@@ -2143,6 +2228,7 @@ public class App extends Application {
                             pluginManager.removeExternalPlugin(info);
                             buildManageRows(list);
                             if (info.isTheme()) applyCurrentTheme(true);
+                            if (info.isUi()) updatePluginMainActions();
                         } catch (Exception ex) {
                             Alert error = new Alert(Alert.AlertType.ERROR,
                                     "删除插件失败：" + shortMessage(ex));
