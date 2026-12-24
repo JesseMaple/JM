@@ -119,6 +119,7 @@ default void onDeactivated() {}                          // 切换到其他主�
 
 返回的节点会被主程序设为 mouseTransparent；插件可以在 `onVariantSelected` 中启动
 AnimationTimer、挂自己的动态样式表，在 `onDeactivated` 中停止动画并清理样式表。
+`freestyle-plugin/` 是一个使用这些钩子的完整示例。
 
 ## 插件设置界面（ConfigurablePlugin）
 
