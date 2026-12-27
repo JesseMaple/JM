@@ -83,5 +83,8 @@
     <None Include="..\README.md">
       <Filter>Doc</Filter>
     </None>
+    <None Include="createTable.sql">
+      <Filter>Resource Files</Filter>
+    </None>
   </ItemGroup>
 </Project>

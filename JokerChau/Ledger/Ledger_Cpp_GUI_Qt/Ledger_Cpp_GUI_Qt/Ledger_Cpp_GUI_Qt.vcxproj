@@ -103,6 +103,7 @@
     <ClCompile Include="main.cpp" />
     <None Include="..\.gitignore" />
     <None Include="..\README.md" />
+    <None Include="createTable.sql" />
     <None Include="Ledger_Cpp_GUI_Qt.ico" />
     <ResourceCompile Include="Ledger_Cpp_GUI_Qt.rc" />
   </ItemGroup>
