@@ -105,6 +105,7 @@
     <None Include="..\DEVPLAN.md" />
     <None Include="..\README.md" />
     <None Include="createTable.sql" />
+    <None Include="insertItem.sql" />
     <None Include="Ledger_Cpp_GUI_Qt.ico" />
     <ResourceCompile Include="Ledger_Cpp_GUI_Qt.rc" />
   </ItemGroup>

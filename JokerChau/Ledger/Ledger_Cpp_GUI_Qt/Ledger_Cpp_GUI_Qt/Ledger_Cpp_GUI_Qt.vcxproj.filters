@@ -89,5 +89,8 @@
     <None Include="..\DEVPLAN.md">
       <Filter>Doc</Filter>
     </None>
+    <None Include="insertItem.sql">
+      <Filter>Resource Files</Filter>
+    </None>
   </ItemGroup>
 </Project>

@@ -1,5 +1,6 @@
 <RCC>
     <qresource prefix="/MainWindow">
         <file>createTable.sql</file>
+        <file>insertItem.sql</file>
     </qresource>
 </RCC>
