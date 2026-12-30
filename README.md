@@ -9,10 +9,8 @@
 | Choicer | [点击查看](Choicer/README.md) |
 | RandPicker | [点击查看](RandPicker/result/README.md) |
 | --- | --- |
-| HTMLTools_AI | [点击查看](JokerChau/HTMLTools_AI/README.md) |
 | Conck | [点击查看](JokerChau/Conck/README.md) |
 | --- | --- |
-| Calculator | [点击查看](JesseMaple/Calculator/Calculator_C_Console_JCBase/README.md) |
 | Snake | [点击查看](JesseMaple/Snake/README.md) |
 | GuessNumber | [点击查看](JesseMaple/GuessNumber/README.md) |
 
