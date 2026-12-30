@@ -34,17 +34,24 @@ class Item {
 	Material material;				// 材质
 
 public:
-	Item (
-		const QString& itemName , const QString& itemType ,
-		const QDateTime& generateTime , const QDateTime& fadeTime , const QDateTime& inRepoTime , const QDateTime& outRepoTime ,
-		bool inRepo ,
-		const QString& source , const QString& generator ,
-		qint64 cost , qint64 price , qint64 dealPrice , qint64 mess , qint64 quality , const QString& preference ,
-		const QStringList& materials, const Material::PhysicalState& state ,
-		bool isFlammable = false , bool isExplosive = false , bool isToxic = false , bool isFragile = false
+	// 完全构造器，当四个危险属性为空时默认不危险
+	Item(
+		const QString& itemName, const QString& itemType,
+		const QDateTime& generateTime, const QDateTime& fadeTime, const QDateTime& inRepoTime, const QDateTime& outRepoTime,
+		bool inRepo,
+		const QString& source, const QString& generator,
+		qint64 cost, qint64 price, qint64 dealPrice, qint64 mess, qint64 quality, const QString& preference,
+		const QStringList& materials, const Material::PhysicalState& state,
+		bool isFlammable = false, bool isExplosive = false, bool isToxic = false, bool isFragile = false
 	);
 
-	bool operator==( const Item& other ) const;
+	// 重载=运算符
+	bool operator==(const Item& other) const;
 
-	friend std::size_t qHash ( const Item& item , std::size_t seed ) noexcept;
+	// 重写qHash
+	friend std::size_t qHash(const Item& item, std::size_t seed) noexcept;
+
+	qint64 getId() const;
+
+	void setId(qint64 id);
 };

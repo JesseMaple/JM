@@ -12,6 +12,7 @@ public:
 		Gas
 	};
 
+	// 全构造器，四个危险属性默认无
 	Material (
 		const QStringList& materials , const PhysicalState& state ,
 		bool isFlammable = false , bool isExplosive = false , bool isToxic = false , bool isFragile = false
