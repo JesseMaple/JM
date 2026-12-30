@@ -54,4 +54,36 @@ public:
 	qint64 getId() const;
 
 	void setId(qint64 id);
+
+	QString getName() const;
+
+	QString getType() const;
+
+	QDateTime getGenerateTime() const;
+
+	QDateTime getFadeTime() const;
+
+	QDateTime getInRepoTime() const;
+
+	QDateTime getOutRepoTime() const;
+
+	bool isInRepo() const;
+
+	QString getSource() const;
+
+	QString getGenerator() const;
+
+	qint64 getCost() const;
+
+	qint64 getPrice() const;
+
+	qint64 getDealPrice() const;
+
+	qint64 getMess() const;
+
+	qint64 getQuality() const;
+
+	QString getPreference() const;
+
+	Material getMaterial() const;
 };

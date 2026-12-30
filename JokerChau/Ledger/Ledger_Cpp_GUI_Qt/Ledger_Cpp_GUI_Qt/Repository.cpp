@@ -5,6 +5,8 @@
 #include <QSqlQuery>
 #include <QStringList>
 #include <QVariant>
+#include <QJsonArray>
+#include <QJsonDocument>
 
 namespace {
 constexpr auto kCreateTableSqlResource = ":/MainWindow/createTable.sql";
@@ -68,8 +70,58 @@ Repository::Error Repository::addRecord(const Record& record) {
 }
 
 Repository::Error Repository::addItem(Item& item) {
-    Q_UNUSED(item);
-    // TODO: 将item的成员添加进表，然后为item修改拿取到的id
+    QFile file(kInsertItemResource);
+    if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        qWarning() << "cannot open SQL resource:" << kInsertItemResource;
+        return Error::SqlFileNotFound;
+    }
+    const QString sql = QString::fromUtf8(file.readAll()).trimmed();
+
+    QSqlDatabase db = QSqlDatabase::database(databaseName);
+    Error err = isDBExist(db);
+    if (err != Error::NoError) return err;
+
+    QSqlQuery query(db);
+    auto sqls = sql.split(';', Qt::SkipEmptyParts);
+
+    query.prepare(sqls[0].trimmed());
+    query.addBindValue(item.getName());
+    query.addBindValue(item.getType());
+    query.addBindValue(item.getGenerateTime().toString(Qt::ISODate));
+    query.addBindValue(item.getFadeTime().toString(Qt::ISODate));
+    query.addBindValue(item.getInRepoTime().toString(Qt::ISODate));
+    query.addBindValue(item.getOutRepoTime().toString(Qt::ISODate));
+    query.addBindValue(item.isInRepo() ? 1 : 0);
+    query.addBindValue(item.getSource());
+    query.addBindValue(item.getGenerator());
+    query.addBindValue(item.getCost());
+    query.addBindValue(item.getPrice());
+    query.addBindValue(item.getDealPrice());
+    query.addBindValue(item.getMess());
+    query.addBindValue(item.getQuality());
+    query.addBindValue(item.getPreference());
+    Material m = item.getMaterial();
+    QJsonArray mArr;
+    for (const QString& material : m.getMaterials()) {
+        mArr.append(material);
+    }
+    const QString text = QString::fromUtf8(
+        QJsonDocument(mArr).toJson(QJsonDocument::Compact)
+    );
+    query.addBindValue(text);
+    query.addBindValue(static_cast<int>(m.getState()));
+    query.addBindValue(m.flammable() ? 1 : 0);
+    query.addBindValue(m.explosive() ? 1 : 0);
+    query.addBindValue(m.toxic() ? 1 : 0);
+    query.addBindValue(m.fragile() ? 1 : 0);
+
+    if (!query.exec()) {
+        qWarning() << "SQL execution failed:" << query.lastError().text();
+        qWarning() << "statement:" << sqls[0].trimmed();
+        return Error::SqlExecutionFailed;
+    }
+    item.setId(query.lastInsertId().toLongLong());
+
     return Error::NotImplemented;
 }
 

@@ -7,7 +7,7 @@
 class Material {
 public:
 	enum class PhysicalState {
-		Solid ,
+		Solid = 0,
 		Liquid ,
 		Gas
 	};
@@ -17,6 +17,18 @@ public:
 		const QStringList& materials , const PhysicalState& state ,
 		bool isFlammable = false , bool isExplosive = false , bool isToxic = false , bool isFragile = false
 	);
+
+	QStringList getMaterials() const;
+
+	bool flammable() const;
+
+	bool explosive() const;
+
+	bool toxic() const;
+
+	bool fragile() const;
+
+	PhysicalState getState() const;
 
 private:
 	QStringList materials;			// 材质列表

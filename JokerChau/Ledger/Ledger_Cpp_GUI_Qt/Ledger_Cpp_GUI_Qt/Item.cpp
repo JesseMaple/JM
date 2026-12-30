@@ -34,3 +34,67 @@ qint64 Item::getId() const {
 void Item::setId(qint64 id) {
 	this->itemId = id;
 }
+
+QString Item::getName() const {
+	return this->itemName;
+}
+
+QString Item::getType() const {
+	return this->itemType;
+}
+
+QDateTime Item::getGenerateTime() const {
+	return this->generateTime;
+}
+
+QDateTime Item::getFadeTime() const {
+	return this->fadeTime;
+}
+
+QDateTime Item::getInRepoTime() const {
+	return this->inRepoTime;
+}
+
+QDateTime Item::getOutRepoTime() const {
+	return this->outRepoTime;
+}
+
+bool Item::isInRepo() const {
+	return this->inRepo;
+}
+
+QString Item::getSource() const {
+	return this->source;
+}
+
+QString Item::getGenerator() const {
+	return this->generator;
+}
+
+qint64 Item::getCost() const {
+	return this->cost;
+}
+
+qint64 Item::getPrice() const {
+	return this->price;
+}
+
+qint64 Item::getDealPrice() const {
+	return this->dealPrice;
+}
+
+qint64 Item::getMess() const {
+	return this->mess;
+}
+
+qint64 Item::getQuality() const {
+	return this->quality;
+}
+
+QString Item::getPreference() const {
+	return this->preference;
+}
+
+Material Item::getMaterial() const {
+	return this->material;
+}
