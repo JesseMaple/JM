@@ -86,5 +86,8 @@
     <None Include="createTable.sql">
       <Filter>Resource Files</Filter>
     </None>
+    <None Include="..\DEVPLAN.md">
+      <Filter>Doc</Filter>
+    </None>
   </ItemGroup>
 </Project>

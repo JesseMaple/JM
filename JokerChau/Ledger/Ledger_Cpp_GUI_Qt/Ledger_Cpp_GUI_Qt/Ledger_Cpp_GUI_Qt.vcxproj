@@ -102,6 +102,7 @@
     <ClCompile Include="MainWindow.cpp" />
     <ClCompile Include="main.cpp" />
     <None Include="..\.gitignore" />
+    <None Include="..\DEVPLAN.md" />
     <None Include="..\README.md" />
     <None Include="createTable.sql" />
     <None Include="Ledger_Cpp_GUI_Qt.ico" />
