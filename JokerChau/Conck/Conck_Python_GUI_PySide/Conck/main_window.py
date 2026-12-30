@@ -14,67 +14,93 @@ from PySide6.QtGui import (
 from repository import (
     Contact, load_contacts, save_contact, update_contact, delete_contact,
 )
+from util import (
+    get_fit_rect
+)
 
-
-def _get_useful_rect() -> QRect:
-    rect: QRect = QGuiApplication.primaryScreen().availableGeometry()
-    useful_width: int = min(rect.width(), max(rect.width() // 2, 800))
-    useful_height: int = min(rect.height(), max(rect.height() // 2, 600))
-    useful_x: int = rect.width() // 2 - useful_width // 2
-    useful_y: int = rect.height() // 2 - useful_height // 2
-    return QRect(useful_x, useful_y, useful_width, useful_height)
-
+"""
+创建实例
+进行布局
+设置属性
+修饰视觉效果
+布置信号与槽
+"""
 
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setGeometry(_get_useful_rect())
-        central_widget: QWidget = QWidget()
-        self.setCentralWidget(central_widget)
+        self._init_main_window()
 
-        main_layout: QVBoxLayout = QVBoxLayout(central_widget)
+    def _init_main_window(self):
+        """初始化窗口大小"""
+        self.setGeometry(get_fit_rect(800, 600, 2))
+        """初始化窗口中心控件"""
+        self.central_widget: QWidget = QWidget()
+        self.setCentralWidget(self.central_widget)
 
-        top_layout: QHBoxLayout = QHBoxLayout()
-        mid_layout: QVBoxLayout = QVBoxLayout()
-        bottom_layout: QHBoxLayout = QHBoxLayout()
-        main_layout.addLayout(top_layout)
-        main_layout.addLayout(mid_layout)
-        main_layout.addLayout(bottom_layout)
+        main_layout: QVBoxLayout = QVBoxLayout(self.central_widget)
+        self.top_layout: QVBoxLayout = QVBoxLayout()
+        self.mid_layout: QVBoxLayout = QVBoxLayout()
+        self.bottom_layout: QHBoxLayout = QHBoxLayout()
+        main_layout.addLayout(self.top_layout, 2)
+        main_layout.addLayout(self.mid_layout, 7)
+        main_layout.addLayout(self.bottom_layout, 1)
 
         """顶部输入框与刷新按钮"""
-        input_prompt: QLabel = QLabel(central_widget)
-        input_prompt.setText("搜索……")
-        input_content: QLineEdit = QLineEdit(central_widget)
-        input_content.setPlaceholderText("请输入联系人信息……")
-        self._search_edit = input_content
-        refresh_button: QPushButton = QPushButton(central_widget)
+        self._init_top_area()
+        """中部展示区域：一行两个联系人卡片"""
+        self._init_mid_area()
+        """底部按钮区域"""
+        self._init_bottom_area()
+        self._refresh()  # 启动时先加载一次全部联系人
+
+    def _init_top_area(self):
+        search_prompt: QLabel = QLabel(self.central_widget)
+        self._search_edit: QLineEdit = QLineEdit(self.central_widget)
+        refresh_button: QPushButton = QPushButton(self.central_widget)
+        h_layout_1: QHBoxLayout = QHBoxLayout()
+        h_layout_2: QHBoxLayout = QHBoxLayout()
+
+        h_layout_1.addStretch(58)
+        h_layout_1.addWidget(search_prompt, 25)
+        h_layout_1.addStretch(135)
+        h_layout_2.addStretch(24)
+        h_layout_2.addWidget(self._search_edit, 40)
+        h_layout_2.addWidget(refresh_button, 8)
+        h_layout_2.addStretch(24)
+        self.top_layout.addStretch(1)
+        self.top_layout.addLayout(h_layout_1)
+        self.top_layout.addLayout(h_layout_2)
+        self.top_layout.addStretch(1)
+
+        search_prompt.setText(self.tr("搜索："))
+        self._search_edit.setPlaceholderText("请输入联系人信息……")
         refresh_button.setText("刷新")
-        top_layout.addStretch(1)
-        top_layout.addWidget(input_prompt)
-        top_layout.addWidget(input_content)
-        top_layout.addWidget(refresh_button)
-        top_layout.addStretch(1)
-        input_content.editingFinished.connect(self._search_input)
+
+        self._search_edit.editingFinished.connect(self._search_input)
         refresh_button.clicked.connect(self._refresh_all)
 
-        """中部展示区域：一行两个联系人卡片"""
+    def _init_mid_area(self):
         self._contacts: list[Contact] = []
         self._selected_contact: Contact | None = None
         self._cards: dict[int, "ContactCard"] = {}
 
-        self.contacts_area: QScrollArea = QScrollArea(central_widget)
-        self.contacts_area.setWidgetResizable(True)
+        self.contacts_area: QScrollArea = QScrollArea(self.central_widget)
         self.contacts_container: QWidget = QWidget()
         self.contacts_grid: QGridLayout = QGridLayout(self.contacts_container)
-        self.contacts_grid.setAlignment(Qt.AlignmentFlag.AlignTop)
+
+        # 设置展示区的卡片应跟随变化，且从左上角开始积累
+        self.contacts_area.setWidgetResizable(True) # 让contacts_container跟随变化
+        self.contacts_grid.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
         self.contacts_grid.setSpacing(6)
         self.contacts_area.setWidget(self.contacts_container)
-        mid_layout.addWidget(self.contacts_area)
+        self.mid_layout.addWidget(self.contacts_area)
 
-        """底部按钮区域"""
-        add_button: QPushButton = QPushButton(central_widget)
-        delete_button: QPushButton = QPushButton(central_widget)
-        update_button: QPushButton = QPushButton(central_widget)
+    # TODO: 以下函数均仍为更新
+    def _init_bottom_area(self):
+        add_button: QPushButton = QPushButton(self.central_widget)
+        delete_button: QPushButton = QPushButton(self.central_widget)
+        update_button: QPushButton = QPushButton(self.central_widget)
         self._delete_button = delete_button
         self._update_button = update_button
         add_button.setText("添加")
@@ -82,18 +108,16 @@ class MainWindow(QMainWindow):
         update_button.setText("修改")
         delete_button.setEnabled(False)
         update_button.setEnabled(False)
-        bottom_layout.addStretch(1)
-        bottom_layout.addWidget(add_button)
-        bottom_layout.addStretch(1)
-        bottom_layout.addWidget(delete_button)
-        bottom_layout.addStretch(1)
-        bottom_layout.addWidget(update_button)
-        bottom_layout.addStretch(1)
+        self.bottom_layout.addStretch(1)
+        self.bottom_layout.addWidget(add_button)
+        self.bottom_layout.addStretch(1)
+        self.bottom_layout.addWidget(delete_button)
+        self.bottom_layout.addStretch(1)
+        self.bottom_layout.addWidget(update_button)
+        self.bottom_layout.addStretch(1)
         add_button.clicked.connect(self._add)
         delete_button.clicked.connect(self._delete)
         update_button.clicked.connect(self._update)
-
-        self._refresh()          # 启动时先加载一次全部联系人
 
     def _search_input(self):
         """失焦或回车：按输入框内容模糊匹配；空输入等于刷新。"""
@@ -168,7 +192,7 @@ class MainWindow(QMainWindow):
 class AddWindow(QDialog):
     def __init__(self, parent: QWidget, contact: Contact | None = None):
         super().__init__(parent)
-        self.setGeometry(_get_useful_rect())
+        self.setGeometry(get_fit_rect(800, 600, 2))
         self._contact: Contact | None = contact
         self.setWindowTitle("修改联系人" if contact else "添加联系人")
 
