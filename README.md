@@ -9,8 +9,6 @@
 | Choicer | [点击查看](Choicer/README.md) |
 | RandPicker | [点击查看](RandPicker/result/README.md) |
 | --- | --- |
-| Conck | [点击查看](JokerChau/Conck/README.md) |
-| --- | --- |
 | Snake | [点击查看](JesseMaple/Snake/README.md) |
 | GuessNumber | [点击查看](JesseMaple/GuessNumber/README.md) |
 
